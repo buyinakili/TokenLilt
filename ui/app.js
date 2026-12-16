@@ -120,8 +120,6 @@ function quota() {
  const selected = display === 'auto' ? limits : limits.filter(x=>x.key===display);
  if (selected.length === 2) {
   send('dual:'+selected.map(x=>x.percent).join(','));
- } else if (selected[0]?.key==='short') {
-  send('limits:5h '+selected[0].amount);
  } else {
   send('quota:'+(selected[0]?.amount || '—'));
  }

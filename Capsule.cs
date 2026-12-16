@@ -4,6 +4,8 @@ using System.Text;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Drawing.Text;
 using System.Windows.Forms;
 using System.Linq;
 using System.Threading;
@@ -19,7 +21,6 @@ class Capsule:Form {
  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h,uint flags);
  Form panel=new Form();
  bool moving,held; Point down,origin;
- bool labeledLimit;
  double[] dualLimits;
  string amount="—";double remaining=-1;
  ToolTip tip=new ToolTip();
@@ -71,7 +72,7 @@ class Capsule:Form {
    lastConfigWrite = write;
    lastSystemDark = systemDark;
    Post(themeMessage);
-   Invalidate();
+   RefreshCapsule();
   } catch (IOException) { /* Retry after an atomic settings update. */ }
     catch (UnauthorizedAccessException) { /* Keep the last readable palette. */ }
  }
@@ -119,7 +120,6 @@ class Capsule:Form {
   anchor=new Point(area.Right-px(96),area.Top+px(78));
   string loc=Path.Combine(state,"position");
   if(File.Exists(loc))try{var a=File.ReadAllText(loc).Split(',');anchor=new Point(int.Parse(a[0]),int.Parse(a[1]));}catch{}
-  DoubleBuffered=true;
   Cursor=Cursors.Hand;
   panel.Text="TokenLilt · 用量统计";panel.ShowInTaskbar=false;panel.StartPosition=FormStartPosition.Manual;
   panel.FormBorderStyle=FormBorderStyle.None;panel.BackColor=Color.FromArgb(12,14,19);panel.AutoScaleMode=AutoScaleMode.None;panel.TopMost=true;
@@ -154,7 +154,7 @@ class Capsule:Form {
     if(File.Exists(path)){try{File.Delete(path);}catch{} Toggle(true);}
     if(!busy&&ready&&worker!=null&&worker.HasExited){busy=true;Post("error");}
   };timer.Start();
-  Shown+=async (s,e)=>{try{await Init();}catch(Exception ex){Log(ex.ToString());MessageBox.Show(ex.Message,Text);Close();}};
+  Shown+=async (s,e)=>{try{RefreshCapsule();await Init();}catch(Exception ex){Log(ex.ToString());MessageBox.Show(ex.Message,Text);Close();}};
   FormClosing+=(s,e)=>{closing=true;timer.Stop();outside.Stop();tray.Dispose();tip.Dispose();panel.Dispose();try{if(worker!=null&&!worker.HasExited){worker.StandardInput.Close();if(!worker.WaitForExit(700))worker.Kill();}}catch{}};
  }
  void SavePosition(){if(qa=="")try{File.WriteAllText(Path.Combine(state,"position"),anchor.X+","+anchor.Y);}catch{}}
@@ -167,9 +167,9 @@ class Capsule:Form {
  }
  void Place(){
   var area=Screen.FromPoint(anchor).WorkingArea;
-  int w=px(dualLimits!=null ? 164 : labeledLimit ? 87 : 72),h=px(30);
+  int w=px(dualLimits!=null ? 110 : 72),h=px(30);
   anchor.X=Math.Max(area.Left,Math.Min(area.Right-w,anchor.X));anchor.Y=Math.Max(area.Top,Math.Min(area.Bottom-h,anchor.Y));
-  Bounds=new Rectangle(anchor.X,anchor.Y,w,h);Round(this,h);PlacePanel();
+  Bounds=new Rectangle(anchor.X,anchor.Y,w,h);PlacePanel();
  }
  void PlacePanel(){
   var a=Screen.FromControl(this).WorkingArea;int gap=px(5);
@@ -185,41 +185,100 @@ class Capsule:Form {
   var r=new Rectangle(Math.Max(a.Left+3,Math.Min(x,a.Right-w-3)),Math.Max(a.Top+3,Math.Min(y,a.Bottom-h-3)),w,h);
   if(panel.Bounds!=r){panel.Bounds=r;Round(panel,px(22));}
  }
- void DrawDualLimits(Graphics g){
-  float cx=ClientSize.Width/2f, cy=ClientSize.Height/2f, radius=10*scale;
-  var circle=new RectangleF(cx-radius,cy-radius,2*radius,2*radius);
-  using(var background=new Pen(track,2.6f*scale))g.DrawEllipse(background,circle);
-  using(var font=new Font("Microsoft YaHei UI",11.5f*scale,FontStyle.Regular,GraphicsUnit.Pixel)){
-   for(int side=0;side<2;side++){
-    double value=dualLimits[side];
-    Color color=value<=10?Color.FromArgb(246,98,90):side==0?accent:ink;
-    if(value>0)using(var pen=new Pen(color,2.6f*scale))
-     g.DrawArc(pen,circle,90,(float)(value*1.8*(side==0?1:-1)));
-    string label=(side==0?"5h ":"周 ")+value.ToString("0.#",System.Globalization.CultureInfo.InvariantCulture)+"%";
-    int width=px(64);
-    var rect=new Rectangle(side==0?px(3):Width-width-px(3),0,width,Height);
-    TextRenderer.DrawText(g,label,font,rect,ink,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding|TextFormatFlags.SingleLine);
+ // A window region clips to whole pixels. Use the bitmap's alpha for the pill edge.
+ protected override CreateParams CreateParams {
+  get {
+   const int WS_EX_LAYERED=0x80000;
+   var parameters=base.CreateParams;
+   parameters.ExStyle|=WS_EX_LAYERED;
+   return parameters;
+  }
+ }
+ [StructLayout(LayoutKind.Sequential,Pack=1)]
+ struct BlendFunction { public byte Operation,Flags,Opacity,AlphaFormat; }
+ [DllImport("user32.dll",SetLastError=true)]
+ static extern bool UpdateLayeredWindow(IntPtr window,IntPtr destinationDC,ref Point position,ref Size size,
+  IntPtr sourceDC,ref Point origin,int colorKey,ref BlendFunction blend,int flags);
+ [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+ [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc,IntPtr handle);
+ [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr handle);
+ [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+ void RefreshCapsule(){
+  if(!Visible||closing)return;
+  using(var image=RenderCapsule()){
+   var bitmap=image.GetHbitmap(Color.FromArgb(0));
+   var dc=CreateCompatibleDC(IntPtr.Zero);
+   var previous=SelectObject(dc,bitmap);
+   try{
+    var position=Location;
+    var size=image.Size;
+    var origin=Point.Empty;
+    var blend=new BlendFunction{Opacity=255,AlphaFormat=1};
+    if(!UpdateLayeredWindow(Handle,IntPtr.Zero,ref position,ref size,dc,ref origin,0,ref blend,2))
+     throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+   }finally{
+    SelectObject(dc,previous);
+    DeleteObject(bitmap);
+    DeleteDC(dc);
    }
   }
-  using(var gap=new Pen(surface,1.6f*scale))g.DrawLine(gap,cx,cy-radius-2*scale,cx,cy+radius+2*scale);
  }
- protected override void OnPaint(PaintEventArgs e){
-  var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;g.Clear(surface);
-  if(dualLimits!=null){DrawDualLimits(g);return;}
-  if(labeledLimit){
-   using(var labelFont=new Font("Segoe UI Semibold",12*scale,FontStyle.Regular,GraphicsUnit.Pixel))
-    TextRenderer.DrawText(g,amount,labelFont,ClientRectangle,ink,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
-   return;
+ void DrawArc(Graphics g,RectangleF circle,float start,float sweep,Color color,float width){
+  if(sweep==0)return;
+  using(var pen=new Pen(color,width*scale)){
+   pen.StartCap=pen.EndCap=LineCap.Round;
+   g.DrawArc(pen,circle,start,sweep);
   }
-  float size=17*scale,thick=2.35f*scale;
-  var box=new RectangleF(7*scale,(ClientSize.Height-size)/2f,size,size);
-  using(var track=new Pen(this.track,thick))g.DrawEllipse(track,box);
-  if(remaining>0){
-   var c=remaining<=10?Color.FromArgb(255,102,105):remaining<=25?Color.FromArgb(255,181,92):accent;
-   using(var pen=new Pen(c,thick))g.DrawArc(pen,box,-90,(float)Math.Min(360,remaining*3.6));
+ }
+ void DrawLabel(Graphics g,string label,float x,StringAlignment alignment,float size){
+  using(var font=new Font("Segoe UI Semibold",size*scale,FontStyle.Regular,GraphicsUnit.Pixel))
+  using(var brush=new SolidBrush(ink))
+  using(var format=new StringFormat(StringFormat.GenericTypographic)){
+   format.Alignment=alignment;
+   format.LineAlignment=StringAlignment.Center;
+   g.DrawString(label,font,brush,new PointF(x,Height/2f),format);
   }
-  using(var font=new Font("Segoe UI Semibold",(amount.Length>5?9:amount.Length>4?11:13)*scale,FontStyle.Regular,GraphicsUnit.Pixel))
-   TextRenderer.DrawText(g,amount,font,new Rectangle(px(26),0,Width-px(31),Height),ink,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding|TextFormatFlags.SingleLine);
+ }
+ void DrawDualLimits(Graphics g){
+  float cx=Width/2f, cy=Height/2f, radius=9.75f*scale;
+  var circle=new RectangleF(cx-radius,cy-radius,2*radius,2*radius);
+  // Mirror the arcs and leave room for their rounded tips at both poles.
+  for(int side=0;side<2;side++){
+   int direction=side==0?1:-1;
+   float start=90+direction*14, sweep=direction*152;
+   double value=dualLimits[side];
+   Color color=value<=10?Color.FromArgb(246,98,90):side==0?accent:ink;
+   DrawArc(g,circle,start,sweep,track,2.6f);
+   DrawArc(g,circle,start,sweep*(float)(value/100),color,2.6f);
+   string label=value.ToString("0.#",System.Globalization.CultureInfo.InvariantCulture)+"%";
+   DrawLabel(g,label,cx-direction*16*scale,side==0?StringAlignment.Far:StringAlignment.Near,12);
+  }
+ }
+ Bitmap RenderCapsule(){
+  var image=new Bitmap(Width,Height,PixelFormat.Format32bppPArgb);
+  using(var g=Graphics.FromImage(image))
+  using(var path=new GraphicsPath())
+  using(var fill=new SolidBrush(surface)){
+   g.SmoothingMode=SmoothingMode.AntiAlias;
+   g.PixelOffsetMode=PixelOffsetMode.Half;
+   g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
+   path.AddArc(0,0,Height,Height,90,180);
+   path.AddArc(Width-Height,0,Height,Height,270,180);
+   path.CloseFigure();
+   g.FillPath(fill,path);
+   if(dualLimits!=null)DrawDualLimits(g);
+   else{
+    float size=17*scale;
+    var circle=new RectangleF(7*scale,(Height-size)/2f,size,size);
+    DrawArc(g,circle,-90,360,track,2.35f);
+    if(remaining>0){
+     var color=remaining<=10?Color.FromArgb(255,102,105):remaining<=25?Color.FromArgb(255,181,92):accent;
+     DrawArc(g,circle,-90,(float)(remaining*3.6),color,2.35f);
+    }
+    DrawLabel(g,amount,Width/2f+10*scale,StringAlignment.Center,amount.Length>5?9:amount.Length>4?11:13);
+   }
+  }
+  return image;
  }
  protected override void OnMouseEnter(EventArgs e){
   base.OnMouseEnter(e);
@@ -241,7 +300,7 @@ class Capsule:Form {
   if(moving){SavePosition();moving=false;if(open)panel.Activate();}else Toggle(!open);
  }
  protected override void OnMouseCaptureChanged(EventArgs e){base.OnMouseCaptureChanged(e);if(!Capture)held=false;}
- bool Inside(Form f,Point p){return f.Visible&&f.Bounds.Contains(p)&&f.Region.IsVisible(f.PointToClient(p));}
+ bool Inside(Form f,Point p){return f.Visible&&f.Bounds.Contains(p)&&(f.Region==null||f.Region.IsVisible(f.PointToClient(p)));}
  void DismissOutside(Point p){
   if(!open||closing||tray.ContextMenuStrip.Visible||Inside(this,p)||Inside(panel,p))return;
   if(qa==""&&view.ContainsFocus&&GetAncestor(GetForegroundWindow(),3)==Handle&&view.CoreWebView2!=null&&choosing)return;
@@ -284,24 +343,21 @@ class Capsule:Form {
      if(!double.TryParse(values[i],System.Globalization.NumberStyles.AllowDecimalPoint,System.Globalization.CultureInfo.InvariantCulture,out next[i])
         ||double.IsNaN(next[i])||next[i]<0||next[i]>100)return;
     }
+    if(dualLimits!=null&&dualLimits.SequenceEqual(next))return;
     bool resize=dualLimits==null;
     dualLimits=next;
     if(resize)Place();
-    Invalidate();
+    RefreshCapsule();
    }
-   else if(m.StartsWith("limits:")||m.StartsWith("usage:")){
-    bool labeled=m.StartsWith("limits:");
-    string text=m.Substring(labeled?7:6);
-    if(dualLimits!=null||amount!=text||labeledLimit!=labeled){
-     dualLimits=null;
-     labeledLimit=labeled;remaining=-1;amount=text;Place();Invalidate();
-    }
-   }
-   else if(m.StartsWith("quota:")){
-    if(dualLimits!=null||labeledLimit){dualLimits=null;labeledLimit=false;Place();}
-    var txt=m.Substring(6);double val;
-    if(double.TryParse(txt.TrimEnd('%'),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out val)&&val>=0&&val<=100){remaining=val;amount=txt;}else{remaining=-1;amount="—";}
-    Invalidate();
+   else if(m.StartsWith("usage:")||m.StartsWith("quota:")){
+    string text=m.Substring(6);
+    if(dualLimits==null&&text==amount)return;
+    if(dualLimits!=null){dualLimits=null;Place();}
+    amount=text;remaining=-1;
+    double value;
+    if(m.StartsWith("quota:")&&double.TryParse(text.TrimEnd('%'),System.Globalization.NumberStyles.Float,
+       System.Globalization.CultureInfo.InvariantCulture,out value)&&value>=0&&value<=100)remaining=value;
+    RefreshCapsule();
    }
    else if(m=="choosing"||m=="done")choosing=m=="choosing";
    else if(m=="menu")tray.ContextMenuStrip.Show(Cursor.Position);
@@ -335,9 +391,7 @@ class Capsule:Form {
    Directory.CreateDirectory(qa);
    await Task.Delay(200);
    var original=Bounds;
-   using(var img=new Bitmap(Width,Height)){
-    DrawToBitmap(img,ClientRectangle);
-    using(var region=Region.Clone()) for(int x=0;x<Width;x++)for(int y=0;y<Height;y++)if(!region.IsVisible(x,y))img.SetPixel(x,y,Color.Transparent);
+   using(var img=RenderCapsule()){
     img.Save(Path.Combine(qa,"mini.png"),System.Drawing.Imaging.ImageFormat.Png);
    }
    PreviewClick();

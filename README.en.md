@@ -29,24 +29,6 @@ Both options use prebuilt programs. Startup at sign-in is opt-in. Requires Windo
 
 ![Call details with conversation title, time since the last call, cache hits and cost](docs/calls.png)
 
-## Read the widget
-
-![Five-hour quota on the left and weekly quota on the right](docs/mini.png)
-
-| Display | Meaning |
-| --- | --- |
-| Two arcs | Five-hour quota remaining on the left, weekly quota remaining on the right. Hover for reset times. |
-| One percentage | Only one window is valid, or you selected a specific window in Preferences. |
-| A number such as `26.1k` | About 26,100 tokens used on this PC since local midnight. Auto mode shows this when no quota is available. |
-
-Drag to move the widget. Click to open it, then click again, click outside or press Esc to close the panel. Right-click the widget or tray icon to exit or move it back to the primary display.
-
-![Usage overview with simulated quotas](docs/stats.png)
-
-- **Overview (用量概览)** ranks models and conversations. Hover over a title for the project folder and session suffix. Today starts at local midnight. The one-day filter covers the last 24 hours. The 7-, 14- and 30-day ranges include today. The monthly chart uses the selected calendar year.
-- **Call details (调用明细)** groups calls by turn, step or model. Hover to see the conversation title and time since its last call. Click a row for the breakdown. Each conversation has its own step numbers.
-- **Preferences (偏好设置)** lets you choose the display, set custom model prices, apply a multiplier and enter a CNY exchange rate. API users can pin today's tokens (今日 Token) and check their actual balance with the provider.
-
 ## FAQ
 
 <details>

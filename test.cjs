@@ -63,7 +63,7 @@ evaluate('q.short[0]=72');
 evaluate("display='tokens';quota()");
 assert.equal(messages.at(-2),'usage:110');
 evaluate("display='auto';q.week[1]=Date.now()-1;quota()");
-assert.equal(messages.at(-2),'limits:5h 72%');
+assert.equal(messages.at(-2),'quota:72%');
 evaluate('q.short[1]=Date.now()-1');
 evaluate('q.week[1]=Date.now()-1;quota()');
 assert.equal(messages.at(-2),'usage:110');
