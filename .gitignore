@@ -1,0 +1,10 @@
+data/
+runtime.txt
+*.exe
+*.log
+*.sqlite*
+*.jsonl*
+*.lnk
+*.zip
+.env
+.tokenlilt-managed
