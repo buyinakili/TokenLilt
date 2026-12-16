@@ -1,6 +1,6 @@
 # Install TokenLilt on Windows x64
 
-Use these instructions when a user requests installation or an update. Prefer the latest stable **TokenLilt-windows-x64.zip** asset from [buyinakili/TokenLilt](https://github.com/buyinakili/TokenLilt/releases/latest). The GitHub-generated source archives require a build. For an explicitly requested version use its tagged release instead. If the user already supplied a verified portable archive, skip the download.
+A short request such as “Install https://github.com/buyinakili/TokenLilt” or “帮我安装 https://github.com/buyinakili/TokenLilt” is enough to start the standard installation. Use the steps below to verify the ZIP, install for the current user, launch and check the result. Keep startup at sign-in opt-in. Prefer the latest stable **TokenLilt-windows-x64.zip** asset from [buyinakili/TokenLilt](https://github.com/buyinakili/TokenLilt/releases/latest). The GitHub-generated source archives require a build. For an explicitly requested version use its tagged release instead. If the user already supplied a verified portable archive, skip the download and set `$package` to the extracted folder containing `install.ps1`.
 
 ## Download and verify
 
@@ -33,7 +33,7 @@ If the API is unavailable, download the same asset from the release page and com
 
 ## Install
 
-1. Check for a running copy with `Get-Process TokenLilt,TokenLiltLink -ErrorAction SilentlyContinue | Select-Object ProcessName,Path`. For updates see below. Preserve the user's existing install path and startup preference.
+1. Check for a running copy with `Get-Process TokenLilt,TokenLiltLink -ErrorAction SilentlyContinue | Select-Object ProcessName,Path`. If the app is already installed and working, report its location instead of creating a second copy. For requested updates, follow the upgrade instructions below and use the existing destination and startup preference.
 2. Run the preflight. If Node is missing, try opening an installed Codex desktop app once. Otherwise explain the missing prerequisite and use the official links in README. Do not request an API key or edit Codex settings.
 3. Default to a per-user install, desktop shortcut and immediate launch. Add `-Follow` only when requested for sign-in startup and Codex desktop lifecycle tracking. CLI-only users should use the default. For a portable-only request, extract the verified ZIP to a permanent writable folder and run `TokenLilt.exe` there instead of running the installer. For headless verification, add `-NoShortcut -NoLaunch`.
 
@@ -54,7 +54,7 @@ $node = (Get-Content -LiteralPath "$app\runtime.txt" -Raw).Trim()
 Get-Process TokenLilt,TokenLiltLink -ErrorAction SilentlyContinue | Select-Object ProcessName,Path
 ~~~
 
-For a portable-only run, use the Node path printed by preflight and the extracted folder as `$app`. Expect zero failed files. A new profile may have zero records. Check the widget and panel when UI access is available. Follow mode waits for a Codex desktop window. With no valid quota, auto mode shows today's local tokens. Report observed results and any unverified steps.
+For a portable-only run, skip the `runtime.txt` lookup. Set `$node` to the Node path printed by preflight and `$app` to the extracted folder. Expect zero failed files. A new profile may have zero records. Check the widget and panel when UI access is available. Follow mode waits for a Codex desktop window. With no valid quota, auto mode shows today's local tokens. Report observed results and any unverified steps.
 
 ## Updates and privacy
 
