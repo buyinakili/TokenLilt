@@ -201,8 +201,9 @@ class Capsule:Form {
     TextRenderer.DrawText(g,label,font,rect,ink,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding|TextFormatFlags.SingleLine);
    }
   }
-  using(var gap=new Pen(surface,2.8f*scale))g.DrawLine(gap,cx,cy-radius-2*scale,cx,cy+radius+2*scale);
-  using(var divider=new Pen(ink,scale))g.DrawLine(divider,cx,cy-radius,cx,cy+radius);
+  using(var gap=new Pen(surface,1.6f*scale))g.DrawLine(gap,cx,cy-radius-2*scale,cx,cy+radius+2*scale);
+  using(var divider=new Pen(Color.FromArgb(46,ink),0.85f*scale))
+   g.DrawLine(divider,cx,cy-radius+2*scale,cx,cy+radius-2*scale);
  }
  protected override void OnPaint(PaintEventArgs e){
   var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;g.Clear(surface);
