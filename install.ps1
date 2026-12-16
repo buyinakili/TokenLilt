@@ -10,8 +10,22 @@ $ErrorActionPreference = 'Stop'
 if (-not [Environment]::Is64BitOperatingSystem -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
     throw 'Run with x64 PowerShell on Windows x64.'
 }
-$compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-if (!(Test-Path -LiteralPath $compiler)) { throw 'Install .NET Framework 4.8 first.' }
+$sourceBuild = Test-Path -LiteralPath "$PSScriptRoot\Capsule.cs" -PathType Leaf
+$libraries = 'Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll'
+$files = @('monitor.cjs','tokenlilt.ico','ui\index.html','ui\app.js','ui\style.css','LICENSE','vendor\LICENSE.txt','vendor\NOTICE.txt')
+if ($sourceBuild) {
+    $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+    if (!(Test-Path -LiteralPath $compiler)) { throw 'Install .NET Framework 4.8 first.' }
+    $files += $libraries | ForEach-Object { "vendor\$_" }
+} else {
+    $files += $libraries
+    $files += 'TokenLilt.exe','TokenLiltLink.exe'
+}
+foreach ($name in $files) {
+    if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $name) -PathType Leaf)) {
+        throw "Missing $name. Extract the complete TokenLilt archive and retry."
+    }
+}
 $clients = @('HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\*','HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\*')
 if (!(Get-ItemProperty $clients -ErrorAction SilentlyContinue | Where-Object { $_.name -match 'WebView2' -and $_.pv -and $_.pv -ne '0.0.0.0' })) {
     throw 'Install Microsoft Edge WebView2 Evergreen Runtime: https://developer.microsoft.com/microsoft-edge/webview2/'
@@ -47,19 +61,23 @@ $stage = Join-Path $parent ('TokenLiltBuild-' + [guid]::NewGuid().ToString('N'))
 $marker = '.tokenlilt-managed'
 $previous = "$stage.previous"
 try {
-    foreach ($name in 'monitor.cjs','tokenlilt.ico','ui','vendor\LICENSE.txt','vendor\NOTICE.txt','vendor\Microsoft.Web.WebView2.Core.dll','vendor\Microsoft.Web.WebView2.WinForms.dll','vendor\WebView2Loader.dll') {
-        Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $stage -Recurse
+    [IO.Directory]::CreateDirectory("$stage\ui") | Out-Null
+    foreach ($name in $files) {
+        $target = if ($name.StartsWith('ui\')) { "$stage\ui" } else { $stage }
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $target
     }
-    Push-Location -LiteralPath $stage
-    try {
-        $common = '/nologo','/target:winexe','/platform:x64','/codepage:65001','/optimize+','/win32icon:tokenlilt.ico'
-        & $compiler @common /out:TokenLilt.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Microsoft.Web.WebView2.Core.dll /r:Microsoft.Web.WebView2.WinForms.dll (Join-Path $PSScriptRoot 'Capsule.cs')
-        if ($LASTEXITCODE) { throw 'Capsule build failed' }
-        & $compiler @common /out:TokenLiltLink.exe (Join-Path $PSScriptRoot 'TokenLiltLink.cs')
-        if ($LASTEXITCODE) { throw 'TokenLiltLink build failed' }
-        [IO.File]::WriteAllText((Join-Path $stage 'runtime.txt'), $node)
-        [IO.File]::WriteAllText((Join-Path $stage $marker), 'TokenLilt-v1')
-    } finally { Pop-Location }
+    if ($sourceBuild) {
+        Push-Location -LiteralPath $stage
+        try {
+            $common = '/nologo','/target:winexe','/platform:x64','/codepage:65001','/optimize+','/win32icon:tokenlilt.ico'
+            & $compiler @common /out:TokenLilt.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Microsoft.Web.WebView2.Core.dll /r:Microsoft.Web.WebView2.WinForms.dll (Join-Path $PSScriptRoot 'Capsule.cs')
+            if ($LASTEXITCODE) { throw 'Capsule build failed' }
+            & $compiler @common /out:TokenLiltLink.exe (Join-Path $PSScriptRoot 'TokenLiltLink.cs')
+            if ($LASTEXITCODE) { throw 'TokenLiltLink build failed' }
+        } finally { Pop-Location }
+    }
+    [IO.File]::WriteAllText((Join-Path $stage 'runtime.txt'), $node)
+    [IO.File]::WriteAllText((Join-Path $stage $marker), 'TokenLilt-v1')
     if (Test-Path -LiteralPath $dest) {
         if ((Get-Item -LiteralPath $dest).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Choose a regular directory.' }
         if (!(Test-Path -LiteralPath "$dest\$marker") -or (Get-Content -LiteralPath "$dest\$marker" -Raw) -ne 'TokenLilt-v1') {

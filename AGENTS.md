@@ -1,27 +1,64 @@
 # Install TokenLilt on Windows x64
 
-When the user requests installation, extract the full archive into a separate source folder. Run from the folder containing this file in 64-bit Windows PowerShell. Do not edit Codex settings or request an API key.
+Use these instructions when a user requests installation or an update. Prefer the latest stable **TokenLilt-windows-x64.zip** asset from [buyinakili/TokenLilt](https://github.com/buyinakili/TokenLilt/releases/latest). The GitHub-generated source archives require a build. For an explicitly requested version use its tagged release instead. If the user already supplied a verified portable archive, skip the download.
 
-1. Run the preflight below. Require exit code 0. If Node is missing, open the installed Codex desktop app once and retry. Otherwise explain the missing prerequisite and use the official download linked in README. Avoid machine-wide changes without permission.
-2. Run the installer below. By default this builds from source, installs for the current user, creates a desktop shortcut and launches the capsule. Add -Follow only if requested for sign-in autostart and desktop lifecycle tracking. CLI-only users should use the default. Use -NoShortcut and -NoLaunch for headless builds.
-3. Verify using the last block. Expect failed=0. Zero records is valid for a fresh profile. Confirm the process is running and click the capsule when UI access is available. A token count instead of a percentage is expected without a valid weekly quota. Report any missing data rather than claiming a verified balance.
+## Download and verify
+
+Run in 64-bit Windows PowerShell 5.1 or PowerShell 7. Keep the same session through installation. The following downloads only the Windows ZIP and checks its digest against GitHub's release metadata.
 
 ~~~powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -CheckOnly
+$ErrorActionPreference = 'Stop'
+$api = 'https://api.github.com/repos/buyinakili/TokenLilt/releases/latest'
+$release = Invoke-RestMethod -Uri $api -Headers @{ 'User-Agent' = 'TokenLilt-installer' }
+$asset = @($release.assets | Where-Object { $_.name -eq 'TokenLilt-windows-x64.zip' })
+if ($asset.Count -ne 1) { throw 'Expected one TokenLilt Windows asset.' }
+$asset = $asset[0]
+$expected = "https://github.com/buyinakili/TokenLilt/releases/download/$($release.tag_name)/TokenLilt-windows-x64.zip"
+if ($asset.browser_download_url -cne $expected -or $asset.digest -notmatch '^sha256:[0-9a-f]{64}$') {
+    throw 'Release URL or digest missing. Inspect the official release page before proceeding.'
+}
+$stage = Join-Path ([IO.Path]::GetTempPath()) ('TokenLilt-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $stage | Out-Null
+$zip = Join-Path $stage $asset.name
+Invoke-WebRequest -UseBasicParsing -Uri $expected -OutFile $zip
+if ('sha256:' + (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $asset.digest) {
+    throw 'SHA-256 mismatch. Do not run this download.'
+}
+Expand-Archive -LiteralPath $zip -DestinationPath $stage
+$package = Join-Path $stage 'TokenLilt'
+Write-Host "Verified $($release.tag_name) in $package"
 ~~~
 
-~~~powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
-~~~
+If the API is unavailable, download the same asset from the release page and compare its SHA-256 with the release notes. Do not fall back to an unverified binary. For an explicitly requested source build, use the checked-out project root as `$package` and the same installer below.
+
+## Install
+
+1. Check for a running copy with `Get-Process TokenLilt,TokenLiltLink -ErrorAction SilentlyContinue | Select-Object ProcessName,Path`. For updates see below. Preserve the user's existing install path and startup preference.
+2. Run the preflight. If Node is missing, try opening an installed Codex desktop app once. Otherwise explain the missing prerequisite and use the official links in README. Do not request an API key or edit Codex settings.
+3. Default to a per-user install, desktop shortcut and immediate launch. Add `-Follow` only when requested for sign-in startup and Codex desktop lifecycle tracking. CLI-only users should use the default. For a portable-only request, extract the verified ZIP to a permanent writable folder and run `TokenLilt.exe` there instead of running the installer. For headless verification, add `-NoShortcut -NoLaunch`.
 
 ~~~powershell
+$installer = Join-Path $package 'install.ps1'
 $app = Join-Path $env:LOCALAPPDATA 'Programs\TokenLilt'
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -CheckOnly
+if ($LASTEXITCODE) { throw 'Preflight failed.' }
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -Destination $app
+if ($LASTEXITCODE) { throw 'Installation failed.' }
+~~~
+
+## Verify
+
+~~~powershell
 $node = (Get-Content -LiteralPath "$app\runtime.txt" -Raw).Trim()
 & $node --no-warnings "$app\monitor.cjs" --test --summary
 Get-Process TokenLilt,TokenLiltLink -ErrorAction SilentlyContinue | Select-Object ProcessName,Path
 ~~~
 
-For updates, first identify the running paths. If a different copy is running, stop and resolve the conflict with the user. Stop the matching TokenLiltLink via its --stop option and exit the capsule from its tray menu. Rerun the installer with the same destination and options. Only managed installs can be replaced. Preserve data. For a custom -Destination adjust the verification path too. See README for removal.
+For a portable-only run, use the Node path printed by preflight and the extracted folder as `$app`. Expect zero failed files. A new profile may have zero records. Check the widget and panel when UI access is available. Follow mode waits for a Codex desktop window. With no valid quota, auto mode shows today's local tokens. Report observed results and any unverified steps.
 
-Keep runtime.txt, data, browser profiles, logs, session files, API keys and personal screenshots out of commits and releases. Only share aggregate diagnostics. Run tests with synthetic fixtures in a temporary CODEX_HOME. Never run --preview against real sessions for public screenshots.
+## Updates and privacy
+
+For a managed upgrade, stop the matching helper with `TokenLiltLink.exe --stop`, exit the widget from its tray menu and rerun the installer from a newly extracted folder with the previous destination and options. Do not overwrite an unmanaged folder. For a portable upgrade, copy the previous `data` into a new extraction while the app is stopped. See README for removal.
+
+Keep runtime.txt, data, browser profiles, logs, session files, keys and personal screenshots out of commits and releases. Report aggregate diagnostics only. Use synthetic fixtures and a temporary CODEX_HOME for public previews.
 
