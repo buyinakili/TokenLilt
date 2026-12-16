@@ -96,8 +96,7 @@ function quotaDetails() {
   return '<div class="dualQuota">'+caption('5 小时', short)+
    '<svg viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke-width="8">'+
    half(short,1,'var(--accent)')+half(week,0,'var(--fg)')+
-   '<path d="M50 0V100" stroke="var(--soft)" stroke-width="3"/>'+
-   '<path d="M50 12V88" stroke="var(--fg)" stroke-opacity=".18" stroke-width="1"/></svg>'+
+   '<path d="M50 0V10 M50 90V100" stroke="var(--soft)" stroke-width="3"/></svg>'+
    caption('本周',week)+'</div>';
  }
  return '<div class="limits">'+limits.map(limit =>
