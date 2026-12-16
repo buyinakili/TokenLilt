@@ -67,5 +67,10 @@ assert.equal(messages.at(-2),'limits:5h 72%');
 evaluate('q.short[1]=Date.now()-1');
 evaluate('q.week[1]=Date.now()-1;quota()');
 assert.equal(messages.at(-2),'usage:110');
-console.log('PASS: JSONL, Zstd, deduplication, pricing, quota expiration, API fallback');
+evaluate("sessions=[['https-demo-project','ff0123',0,'修改 <标题>']];selection=rows;rank=1");
+assert.match(evaluate('ranking()'), /data-tip="修改 &lt;标题&gt;\nhttps-demo-project · ff0123\n/);
+assert.match(evaluate('ranking()'), /class="name">修改 &lt;标题&gt;<\/span>/);
+evaluate("sessions[0][3]='';");
+assert.match(evaluate('ranking()'), /class="name">未命名对话<\/span>/);
+console.log('PASS: JSONL, Zstd, deduplication, pricing, quota expiration, API fallback, session titles');
 

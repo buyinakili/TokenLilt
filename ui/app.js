@@ -16,6 +16,7 @@ function priceFor(name) {
 }
 function recalculate() {
  rows = rows.map(x => unpack([x.t,x.s,x.u,x.step,x.m,x.i,x.c,x.o,x.r,x.tt,x.ms,x.ft,x.effort,x.w,x.approx,x.cacheKnown]));
+ monthlyCache = null;
  quota();
 }
 function pricingControls() {
@@ -183,10 +184,19 @@ function ranking(){
  groups.sort((a,b)=>(value(b)||0)-(value(a)||0));
  const max=groups.length?value(groups[0])||1:1;
  return '<section><div class="row">'+tabs('rank',['模型排行','会话排行'],rank)+'<aside></aside>'+tabs('metric',['Token','费用','均速','调用'],metric)+'</div><div class="ranks">'+(groups.slice(0,6).map((v,j)=>{
-  const name=rank?sessionName(v.k):model(v.k);
-  return '<div class="rank" data-tip="'+esc(name+'\n'+F(v.n)+' 次 · '+F(v.total)+' Token\n缓存命中 '+pct(v.c,v.i)+' · '+usd(v.cost))+'"><em>'+pad(j+1)+'</em><span class="name">'+esc(name)+'</span><div class="bar"><span style="width:'+(100*(value(v)||0)/max)+'%;background:'+C[j]+'"></span></div><b>'+[K(v.total),usd(v.cost,2),v.ms?'≈ '+speed(v)+' t/s':'—',F(v.n)+' 次'][metric]+'</b></div>'}).join('')||'<div class="empty">这个周期内没有调用记录</div>')+'</div></section>'
+  const name=rank ? sessions[v.k]?.[3] || '未命名对话' : model(v.k);
+  const heading=rank ? name+'\n'+sessionName(v.k) : name;
+  return '<div class="rank" data-tip="'+esc(heading+'\n'+F(v.n)+' 次 · '+F(v.total)+' Token\n缓存命中 '+pct(v.c,v.i)+' · '+usd(v.cost))+'"><em>'+pad(j+1)+'</em><span class="name">'+esc(name)+'</span><div class="bar"><span style="width:'+(100*(value(v)||0)/max)+'%;background:'+C[j]+'"></span></div><b>'+[K(v.total),usd(v.cost,2),v.ms?'≈ '+speed(v)+' t/s':'—',F(v.n)+' 次'][metric]+'</b></div>'}).join('')||'<div class="empty">这个周期内没有调用记录</div>')+'</div></section>'
 }
+let monthlyCache = null;
 function monthly(){
+ const month = day(Date.now()).slice(0,7);
+ if (!monthlyCache || monthlyCache.year!==year || monthlyCache.month!==month) {
+  monthlyCache = {year, month, html: buildMonthly()};
+ }
+ return monthlyCache.html;
+}
+function buildMonthly(){
  const yrs=[...new Set(rows.map(x=>date(x.t).getFullYear()).concat(new Date().getFullYear()))];
  const data=Array.from({length:12},()=>[]),models=[...new Set(rows.map(x=>x.m))].sort();
  for(const x of rows)if(date(x.t).getFullYear()===year)data[date(x.t).getMonth()].push(x);
@@ -203,7 +213,7 @@ function monthly(){
 }
 function stats(){
  const [a,b]=span(),v=agg(selection);
- return '<section><div class="row"><b>'+prettyDay(a)+(day(a)===day(b)?'':' – '+prettyDay(b))+'</b><aside></aside>'+period().replace('<div class="wrap spaceDates"','</div><div class="wrap spaceDates"')+(range===6?'':'</div>')+ '<div id="limitSummary">'+quotaDetails()+'</div>'+splitMetrics(v)+'</section>'+trend()+ranking()+monthly();
+ return '<section><div class="row"><b>'+prettyDay(a)+(day(a)===day(b)?'':' – '+prettyDay(b))+'</b><aside></aside>'+period().replace('<div class="wrap spaceDates"','</div><div class="wrap spaceDates"')+(range===6?'':'</div>')+'<div id="limitSummary"></div>'+splitMetrics(v)+'</section>'+trend()+ranking()+monthly();
 }
 
 function elapsedSince(timestamp, now = Date.now()) {
@@ -272,22 +282,52 @@ function settings(){
  return pricingControls()+'<section><h3>显示与数据</h3>'+kv('额度更新时间',age?stamp(age):'等待用量记录')+kv('日志范围','本机活动及归档会话 · 约 3 秒检查一次')+kv('日志读取异常',failed+' 个文件')+'<div class="kv"><label for="fx">人民币参考汇率（每美元）</label><aside></aside><input type="number" id="fx" min="0" max="100" step=".01" placeholder="不折算" value="'+(fx||'')+'"></div></section><section><h3>统计口径</h3><div class="copy">周剩余来自最近一条有效的 Codex 7 天额度记录，过期后等待下一次调用。拖动圆环可移动，点击外部、再次点击圆环或按 Esc 收起。<br><br>步序按会话独立计数。缓存命中率按缓存输入占全部输入的比例计算。输出已含推理，其他输出包含正文和工具调用。<br><br>逐步首字与速度根据本机请求、首个流事件及响应结束时间估算。缺少匹配时显示 —。按轮首字使用已完成轮次的记录，均速仅计可匹配的输出和时长。<br><br>按内置参考价或自定义单价与倍率折算美元，未含工具、加速等费用，不代表订阅扣款。内置价格输入超过 272k 时按长上下文估算。无适用价格时显示 —。</div></section><section><h3>本机隐私</h3><p class="copy">仅读取本机用量和计时记录，不上传数据。统计限于本机可见的会话。项目名用于区分会话。</p><div class="space"></div><div class="row"><button data-do="refresh" class="action">重新读取</button><aside></aside><button data-do="exit" class="bad">退出悬浮窗</button></div></section>'
 }
 function render(reset=false){
- if(!open)return;
+ if(!open && !lastDraw)return;
  const prev=reset?0:main.scrollTop;
  subset();
  const nav=['用量概览','调用明细','偏好设置'];
  $('nav').innerHTML=nav.map((l,i)=>'<button class="'+(i+1===tab?'on':'')+'" data-do="tab" data-n="'+(i+1)+'">'+l+'</button>').join('');
  main.innerHTML=error?'<section>读取失败。<button data-do="refresh">重新读取</button></section>':!rows.length&&loading?'<section>正在读取本地会话…</section>':[null,stats,callTable,settings][tab]();
  if ($('#priceModel')) showPrices();
+ if(tab===1)refreshLimits();
  main.scrollTop=prev;lastDraw=Date.now();
  $('#note').textContent=failed?failed+' 份日志未读取':loading?'正在补全历史数据…':tab===2?'已选 '+F(actual.length)+' 次 · '+usd(agg(actual).cost,3):tab===3?'本机数据':'共 '+F(selection.length)+' 次调用';
 }
 function apply(p){
  if(p.error){error=true;quota();render();return}
+ monthlyCache = null;
  error=false;loading=p.loading;failed=p.failed;sessions=p.sessions;rows=p.rows.map(unpack);q=p.quota;age=q?.time||0;quota();
- if(open&&tab!==3)render()
+ if(tab!==3)render();
 }
 function processPending(){if(pending){const p=pending;pending=null;apply(p)}}
+function refreshLimits(){
+ const summary = $('#limitSummary');
+ if(!summary)return;
+ const html = quotaDetails();
+ if(summary.renderedLimits!==html){
+  summary.innerHTML=html;
+  summary.renderedLimits=html;
+ }
+}
+function setPanelOpen(visible){
+ // WinForms hides the native window. Keep its overview laid out for the next click.
+ open=visible;
+ hint.hidden=true;
+ hoveredTip=null;
+ const changedTab=tab!==1;
+ tab=1;
+ page=0;
+ expanded='';
+ if(pending)processPending();
+ else if(changedTab || !lastDraw)render(true);
+ main.scrollTop=0;
+ if(!visible)return;
+ refreshLimits();
+ const now=Date.now();
+ if(range===1 || day(lastDraw)!==day(now) || date(lastDraw).getHours()!==date(now).getHours()){
+  requestAnimationFrame(()=>{if(open && tab===1 && lastDraw<now)render(true)});
+ }
+}
 window.chrome.webview.addEventListener('message',e=>{
  const p=e.data;
  if(typeof p==='string'){
@@ -300,9 +340,15 @@ window.chrome.webview.addEventListener('message',e=>{
    root.style.setProperty('--accent',accent);
    return;
   }
+  if(p==='prepare'){
+   if(!open && !loading && !error){
+    monthly();
+    refreshLimits();
+   }
+   return;
+  }
   if(p==='error'){error=true;quota();render();return}
-  open=p==='open';$('#panel').hidden=!open;hint.hidden=true;
-  if(open){tab=1;page=0;expanded='';processPending();render(true)}else processPending();
+  setPanelOpen(p==='open');
  }else if(open&&!loading&&(document.activeElement.matches('input,select')||!hint.hidden||expanded||page>0)){pending=p}
  else{pending=null;apply(p)}
 });
@@ -366,7 +412,12 @@ document.oncontextmenu=e=>{e.preventDefault();send('menu')};
 document.addEventListener('focusin',e=>{if(e.target.matches('select,input[type=date]'))send('choosing')});
 document.addEventListener('focusout',()=>send('done'));
 document.addEventListener('change',()=>send('done'));
-setInterval(()=>{quota(); const summary=$("#limitSummary"); if(summary) summary.innerHTML=quotaDetails(); if(open&&!document.activeElement.matches('input,select')&&hint.hidden&&!page&&!expanded)processPending()},3000);
+setInterval(()=>{
+ quota();
+ if(!open)return;
+ refreshLimits();
+ if(!document.activeElement.matches('input,select')&&hint.hidden&&!page&&!expanded)processPending();
+},3000);
 window.checkView=view=>{const idx={stats:0,monthly:0,calls:1,settings:2}[view];document.querySelectorAll('nav button')[idx].click();if(view==='monthly')main.scrollTop=main.scrollHeight};
 window.checkAll=()=>{
  let result={count:rows.length,quota:q,fail:failed,mode:[],fields:[],over:[]};

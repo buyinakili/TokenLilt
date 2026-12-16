@@ -221,6 +221,10 @@ class Capsule:Form {
   using(var font=new Font("Segoe UI Semibold",(amount.Length>5?9:amount.Length>4?11:13)*scale,FontStyle.Regular,GraphicsUnit.Pixel))
    TextRenderer.DrawText(g,amount,font,new Rectangle(px(26),0,Width-px(31),Height),ink,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding|TextFormatFlags.SingleLine);
  }
+ protected override void OnMouseEnter(EventArgs e){
+  base.OnMouseEnter(e);
+  if(!open&&!held)Post("prepare");
+ }
  protected override void OnMouseDown(MouseEventArgs e){
   base.OnMouseDown(e);
   if(e.Button==MouseButtons.Right){tray.ContextMenuStrip.Show(Cursor.Position);return;}
@@ -314,12 +318,13 @@ class Capsule:Form {
   return "node.exe";
  }
  void StartWorker(){
+  last="";
   var psi=new ProcessStartInfo(Node(),"--no-warnings monitor.cjs"){WorkingDirectory=dir,CreateNoWindow=true,UseShellExecute=false,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Encoding.UTF8};
   worker=new Process(){StartInfo=psi};
   worker.ErrorDataReceived+=(s,e)=>{if(!String.IsNullOrEmpty(e.Data))Log(e.Data);};
   worker.OutputDataReceived+=(s,e)=>{if(closing||String.IsNullOrEmpty(e.Data))return;
    string data=e.Data;
-   try{BeginInvoke((Action)(()=>{if(closing)return;last=data;view.CoreWebView2.PostWebMessageAsJson(data);
+   try{BeginInvoke((Action)(()=>{if(closing||data==last)return;last=data;view.CoreWebView2.PostWebMessageAsJson(data);
     if(qa!=""&&!busy&&data.Contains("\"loading\":false")){busy=true;Preview();}}));}catch{}
   };
   try{worker.Start();}catch(Exception ex){Log(ex.Message);worker.Dispose();worker=null;Post("error");return;}
