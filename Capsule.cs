@@ -19,6 +19,8 @@ class Capsule:Form {
  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h,uint flags);
  Form panel=new Form();
  bool moving,held; Point down,origin;
+ bool labeledLimit;
+ double[] dualLimits;
  string amount="—";double remaining=-1;
  ToolTip tip=new ToolTip();
  System.Windows.Forms.Timer outside=new System.Windows.Forms.Timer(){Interval=32};
@@ -109,7 +111,7 @@ class Capsule:Form {
   }
  }
  Capsule(){
-  Text="TokenLilt · 周额度";FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;
+  Text="TokenLilt · 用量";FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;
   BackColor=Color.FromArgb(18,20,26);ShowInTaskbar=false;TopMost=true;AutoScaleMode=AutoScaleMode.None;
   using(Graphics g=CreateGraphics()){scale=g.DpiX/96f;}
   if(qa!="")scale=1;
@@ -130,7 +132,7 @@ class Capsule:Form {
   RefreshTheme(true);
   var hwnd=panel.Handle;var child=view.Handle;
   tray.Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-  tray.Text="TokenLilt · 周额度";tray.Visible=qa=="";
+  tray.Text="TokenLilt · 用量";tray.Visible=qa=="";
   var menu=new ContextMenuStrip();
   menu.Items.Add("显示 / 收起",null,(s,e)=>Toggle(!open));
   menu.Items.Add("移回主屏幕",null,(s,e)=>{anchor=new Point(Screen.PrimaryScreen.WorkingArea.Right-px(96),Screen.PrimaryScreen.WorkingArea.Top+px(78));Toggle(false);Place();SavePosition();});
@@ -165,7 +167,7 @@ class Capsule:Form {
  }
  void Place(){
   var area=Screen.FromPoint(anchor).WorkingArea;
-  int w=px(72),h=px(30);
+  int w=px(dualLimits!=null ? 164 : labeledLimit ? 87 : 72),h=px(30);
   anchor.X=Math.Max(area.Left,Math.Min(area.Right-w,anchor.X));anchor.Y=Math.Max(area.Top,Math.Min(area.Bottom-h,anchor.Y));
   Bounds=new Rectangle(anchor.X,anchor.Y,w,h);Round(this,h);PlacePanel();
  }
@@ -183,8 +185,33 @@ class Capsule:Form {
   var r=new Rectangle(Math.Max(a.Left+3,Math.Min(x,a.Right-w-3)),Math.Max(a.Top+3,Math.Min(y,a.Bottom-h-3)),w,h);
   if(panel.Bounds!=r){panel.Bounds=r;Round(panel,px(22));}
  }
+ void DrawDualLimits(Graphics g){
+  float cx=ClientSize.Width/2f, cy=ClientSize.Height/2f, radius=10*scale;
+  var circle=new RectangleF(cx-radius,cy-radius,2*radius,2*radius);
+  using(var background=new Pen(track,2.6f*scale))g.DrawEllipse(background,circle);
+  using(var font=new Font("Microsoft YaHei UI",11.5f*scale,FontStyle.Regular,GraphicsUnit.Pixel)){
+   for(int side=0;side<2;side++){
+    double value=dualLimits[side];
+    Color color=value<=10?Color.FromArgb(246,98,90):side==0?accent:ink;
+    if(value>0)using(var pen=new Pen(color,2.6f*scale))
+     g.DrawArc(pen,circle,90,(float)(value*1.8*(side==0?1:-1)));
+    string label=(side==0?"5h ":"周 ")+value.ToString("0.#",System.Globalization.CultureInfo.InvariantCulture)+"%";
+    int width=px(64);
+    var rect=new Rectangle(side==0?px(3):Width-width-px(3),0,width,Height);
+    TextRenderer.DrawText(g,label,font,rect,ink,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding|TextFormatFlags.SingleLine);
+   }
+  }
+  using(var gap=new Pen(surface,2.8f*scale))g.DrawLine(gap,cx,cy-radius-2*scale,cx,cy+radius+2*scale);
+  using(var divider=new Pen(ink,scale))g.DrawLine(divider,cx,cy-radius,cx,cy+radius);
+ }
  protected override void OnPaint(PaintEventArgs e){
   var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;g.Clear(surface);
+  if(dualLimits!=null){DrawDualLimits(g);return;}
+  if(labeledLimit){
+   using(var labelFont=new Font("Segoe UI Semibold",12*scale,FontStyle.Regular,GraphicsUnit.Pixel))
+    TextRenderer.DrawText(g,amount,labelFont,ClientRectangle,ink,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
+   return;
+  }
   float size=17*scale,thick=2.35f*scale;
   var box=new RectangleF(7*scale,(ClientSize.Height-size)/2f,size,size);
   using(var track=new Pen(this.track,thick))g.DrawEllipse(track,box);
@@ -246,8 +273,29 @@ class Capsule:Form {
    else if(m=="open"||m=="close")Toggle(m=="open");
    else if(m=="exit")Close();
    else if(m=="refresh"){if(worker!=null&&!worker.HasExited)worker.StandardInput.WriteLine("refresh");else{busy=false;StartWorker();}}
-   else if(m.StartsWith("usage:")){remaining=-1;amount=m.Substring(6);Invalidate();}
+   else if(m.StartsWith("dual:")){
+    var values=m.Substring(5).Split(',');
+    var next=new double[2];
+    if(values.Length!=2)return;
+    for(int i=0;i<2;i++){
+     if(!double.TryParse(values[i],System.Globalization.NumberStyles.AllowDecimalPoint,System.Globalization.CultureInfo.InvariantCulture,out next[i])
+        ||double.IsNaN(next[i])||next[i]<0||next[i]>100)return;
+    }
+    bool resize=dualLimits==null;
+    dualLimits=next;
+    if(resize)Place();
+    Invalidate();
+   }
+   else if(m.StartsWith("limits:")||m.StartsWith("usage:")){
+    bool labeled=m.StartsWith("limits:");
+    string text=m.Substring(labeled?7:6);
+    if(dualLimits!=null||amount!=text||labeledLimit!=labeled){
+     dualLimits=null;
+     labeledLimit=labeled;remaining=-1;amount=text;Place();Invalidate();
+    }
+   }
    else if(m.StartsWith("quota:")){
+    if(dualLimits!=null||labeledLimit){dualLimits=null;labeledLimit=false;Place();}
     var txt=m.Substring(6);double val;
     if(double.TryParse(txt.TrimEnd('%'),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out val)&&val>=0&&val<=100){remaining=val;amount=txt;}else{remaining=-1;amount="—";}
     Invalidate();

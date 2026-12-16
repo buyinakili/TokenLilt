@@ -20,6 +20,22 @@ try {
   const result = execFileSync(process.execPath, [path.join(__dirname,'monitor.cjs'),'--test','--summary'],
     { env: { ...process.env, CODEX_HOME: home }, encoding: 'utf8' });
   assert.deepEqual(JSON.parse(result), {records:2, files:2, failed:0});
+  const short = {window_minutes:300, used_percent:28, resets_at:2000000000};
+  const week = {window_minutes:10080, used_percent:56, resets_at:2000100000};
+  function snapshot(primary, secondary) {
+    const rate_limits = {limit_id:'codex', plan_type:'plus', primary, secondary};
+    const event = {timestamp, type:'event_msg', payload:{type:'token_count', rate_limits}};
+    fs.writeFileSync(path.join(sessions,'limits.jsonl'), JSON.stringify(event));
+    const output = execFileSync(process.execPath,[path.join(__dirname,'monitor.cjs'),'--test'],
+      {env:{...process.env,CODEX_HOME:home},encoding:'utf8'});
+    return JSON.parse(output).quota;
+  }
+  assert.deepEqual(snapshot(short).short,[72,2000000000000]);
+  assert.deepEqual(snapshot(week,short).week,[44,2000100000000]);
+  const api = {...exact, timestamp:new Date(Date.parse(timestamp)+1000).toISOString(),
+    payload:{...exact.payload,response_id:'api'}};
+  fs.writeFileSync(path.join(sessions,'api.jsonl'), JSON.stringify(api));
+  assert.equal(snapshot(short,week),null);
 } finally {
   fs.rmSync(home, { recursive:true, force:true });
 }
@@ -38,6 +54,17 @@ evaluate("overrides.set('demo',[2,1,5]); multiplier=2; recalculate()");
 assert.equal(evaluate('rows[0].cost'), 0.00045);
 evaluate('q={week:[75,Date.now()+60000]};quota()');
 assert.equal(messages.at(-2),'quota:75%');
+evaluate('q.short=[72,Date.now()+60000];quota()');
+assert.equal(messages.at(-2),'dual:72,75');
+assert.match(evaluate('quotaDetails()'),/5 小时剩余.*72%.*A44 44 0 0 1.*A44 44 0 0 0.*本周剩余.*75%/);
+evaluate('q.short[0]=0;q.week[0]=100;quota()');
+assert.equal(messages.at(-2),'dual:0,100');
+evaluate('q.short[0]=72');
+evaluate("display='tokens';quota()");
+assert.equal(messages.at(-2),'usage:110');
+evaluate("display='auto';q.week[1]=Date.now()-1;quota()");
+assert.equal(messages.at(-2),'limits:5h 72%');
+evaluate('q.short[1]=Date.now()-1');
 evaluate('q.week[1]=Date.now()-1;quota()');
 assert.equal(messages.at(-2),'usage:110');
 console.log('PASS: JSONL, Zstd, deduplication, pricing, quota expiration, API fallback');

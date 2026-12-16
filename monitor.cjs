@@ -138,11 +138,13 @@ function measure(group){
 }
 function pack(loading,failed){
  pollTimings();
+ const quotaSessions = new Set();
  const all=[],seen=new Set(),sessions=[],turns=new Map();let quota=null;
  for(const f of files.values()){
-  if(f.q?.week&&(!quota||f.q.time>quota.time))quota=f.q;
+  if(f.q&&(!quota||f.q.time>quota.time))quota=f.q;
   if(!f.rows.length)continue;
   measure(f);const sid=sessions.length;sessions.push([f.project||'未命名',f.id.slice(-6),f.ctx||0,titles.get(f.id)||""]);
+  if (f.q) quotaSessions.add(sessions[sid]);
   let step=0;
   for(const x of f.rows){
     step++;if(seen.has(x.id))continue;seen.add(x.id);
@@ -151,6 +153,11 @@ function pack(loading,failed){
   }
  }
  all.sort((a,b)=>b[0]-a[0]);
+ // A newer session without a quota snapshot may be an API-only conversation.
+ if (all.length && quota && all[0][0] > quota.time) {
+  const latest = sessions[all[0][1]];
+  if (!quotaSessions.has(latest)) quota = null;
+ }
  const payload={rows:all,sessions,quota,loading,failed};
  if(isTest && process.argv.includes("--summary")){
    if(!loading)console.log(JSON.stringify({records:all.length,files:files.size,failed}));

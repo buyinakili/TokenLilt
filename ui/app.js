@@ -21,7 +21,7 @@ function recalculate() {
 function pricingControls() {
  const names = [...new Set([...rows.map(x=>x.m), ...overrides.keys(), ...Object.keys(defaults)])];
  return '<section><h3>计价与胶囊</h3>' +
-  kv('胶囊显示', '<select id="display">'+[['auto','自动 · 周额度优先'],['tokens','今日 Token'],['week','周剩余额度']].map(([id,name])=>'<option value="'+id+'" '+(display===id?'selected':'')+'>'+name+'</option>').join('')+'</select>') +
+  kv('胶囊显示', '<select id="display">'+[['auto','自动 · 可用额度'],['short','5 小时剩余'],['tokens','今日 Token'],['week','周剩余额度']].map(([id,name])=>'<option value="'+id+'" '+(display===id?'selected':'')+'>'+name+'</option>').join('')+'</select>') +
   kv('费用倍率', '<input id="multiplier" type="number" min="0.0001" step="any" value="'+multiplier+'">') +
   '<p class="copy">每百万 Token 美元单价 · 新输入 / 缓存读取 / 输出。自定义单价按固定价格估算，适用于全部历史记录。</p>'+
   '<select aria-label="计价模型" id="priceModel">'+names.map(name=>'<option>'+esc(name)+'</option>').join('')+'</select>'+
@@ -70,9 +70,43 @@ function span(){
 function subset(){
  let [start,end]=span();selection=rows.filter(x=>x.t>=start&&x.t<=end);
 }
-function quota(){
- const valid=q?.week&&q.week[1]>Date.now();
- if (!error && (display==='tokens'||(display==='auto'&&!valid)) && (!loading||rows.length)) {
+function activeWindows(now = Date.now()) {
+ const result = [];
+ for (const [key, label] of [['short','5h'], ['week','周']]) {
+  const item = q?.[key];
+  if (!item || item[1] <= now) continue;
+  const percent = Number(item[0].toFixed(1));
+  result.push({key, label, percent, amount:percent+'%', reset:stamp(item[1])});
+ }
+ return result;
+}
+function quotaDetails() {
+ if (display === 'tokens') return '';
+ const limits = activeWindows();
+ if (!limits.length) return '';
+ if (limits.length === 2) {
+  const [short, week] = limits;
+  const caption = (label, limit) => '<div><span>'+label+'剩余</span><b>'+limit.amount+
+   '</b><small>'+limit.reset+' 重置</small></div>';
+  const half = (limit, direction, color) => {
+   const path = 'M50 94 A44 44 0 0 '+direction+' 50 6';
+   return '<path d="'+path+'" stroke="var(--line)"/><path d="'+path+
+    '" pathLength="100" stroke-dasharray="'+limit.percent+' 100" stroke="'+color+'"/>';
+  };
+  return '<div class="dualQuota">'+caption('5 小时', short)+
+   '<svg viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke-width="8">'+
+   half(short,1,'var(--accent)')+half(week,0,'var(--fg)')+
+   '<path d="M50 0V100" stroke="var(--soft)" stroke-width="5"/>'+
+   '<path d="M50 5V95" stroke="var(--mute)" stroke-width="1.6"/></svg>'+
+   caption('本周',week)+'</div>';
+ }
+ return '<div class="limits">'+limits.map(limit =>
+  '<div><span>'+ (limit.key==='short'?'5 小时':'本周') +'剩余</span><b>'+limit.amount+
+  '</b><small>'+limit.reset+' 重置</small></div>').join('')+'</div>';
+}
+function quota() {
+ const limits = activeWindows();
+ if (!error && (display==='tokens'||(display==='auto'&&!limits.length)) && (!loading||rows.length)) {
   const midnight = new Date().setHours(0,0,0,0);
   let total = 0;
   for (const row of rows) {
@@ -81,14 +115,20 @@ function quota(){
   }
   send('usage:'+K(total));
   send('title:TokenLilt · 今日 '+F(total)+' Token');
-  return null;
+  return;
  }
- const v=valid?q.week[0]:null,txt=v==null?'—':Number(v.toFixed(1))+'%';
- send('quota:'+txt);
- const title=valid?'周剩余 '+txt+' · '+stamp(q.week[1])+' 重置':'等待 Codex 更新额度';
- send('title:TokenLilt · '+title);
- return v
+ const selected = display === 'auto' ? limits : limits.filter(x=>x.key===display);
+ if (selected.length === 2) {
+  send('dual:'+selected.map(x=>x.percent).join(','));
+ } else if (selected[0]?.key==='short') {
+  send('limits:5h '+selected[0].amount);
+ } else {
+  send('quota:'+(selected[0]?.amount || '—'));
+ }
+ const title = selected.map(x=>x.label+' '+x.amount+' '+x.reset.slice(0,-3)+' 重置').join(' / ');
+ send('title:TokenLilt · '+(title || '等待 Codex 更新额度'));
 }
+
 const dot=color=>'<i class="dot" style="background:'+color+'"></i>';
 const tabs=(key,labels,idx)=>'<div class="tabs">'+labels.map((l,i)=>'<button data-do="'+key+'" data-n="'+i+'" class="'+(idx===i?'on':'')+'">'+l+'</button>').join('')+'</div>';
 const kv=(l,r)=>'<div class="kv"><label>'+l+'</label><aside></aside><b>'+r+'</b></div>';
@@ -164,7 +204,7 @@ function monthly(){
 }
 function stats(){
  const [a,b]=span(),v=agg(selection);
- return '<section><div class="row"><b>'+prettyDay(a)+(day(a)===day(b)?'':' – '+prettyDay(b))+'</b><aside></aside>'+period().replace('<div class="wrap spaceDates"','</div><div class="wrap spaceDates"')+(range===6?'':'</div>')+splitMetrics(v)+'</section>'+trend()+ranking()+monthly();
+ return '<section><div class="row"><b>'+prettyDay(a)+(day(a)===day(b)?'':' – '+prettyDay(b))+'</b><aside></aside>'+period().replace('<div class="wrap spaceDates"','</div><div class="wrap spaceDates"')+(range===6?'':'</div>')+ '<div id="limitSummary">'+quotaDetails()+'</div>'+splitMetrics(v)+'</section>'+trend()+ranking()+monthly();
 }
 
 function elapsedSince(timestamp, now = Date.now()) {
@@ -327,7 +367,7 @@ document.oncontextmenu=e=>{e.preventDefault();send('menu')};
 document.addEventListener('focusin',e=>{if(e.target.matches('select,input[type=date]'))send('choosing')});
 document.addEventListener('focusout',()=>send('done'));
 document.addEventListener('change',()=>send('done'));
-setInterval(()=>{quota();if(open&&!document.activeElement.matches('input,select')&&hint.hidden&&!page&&!expanded)processPending()},3000);
+setInterval(()=>{quota(); const summary=$("#limitSummary"); if(summary) summary.innerHTML=quotaDetails(); if(open&&!document.activeElement.matches('input,select')&&hint.hidden&&!page&&!expanded)processPending()},3000);
 window.checkView=view=>{const idx={stats:0,monthly:0,calls:1,settings:2}[view];document.querySelectorAll('nav button')[idx].click();if(view==='monthly')main.scrollTop=main.scrollHeight};
 window.checkAll=()=>{
  let result={count:rows.length,quota:q,fail:failed,mode:[],fields:[],over:[]};

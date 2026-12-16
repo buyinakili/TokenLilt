@@ -98,3 +98,23 @@ tr.data:hover,tr.chosen,td.more {background:var(--raised);color:var(--fg)}
 .cacheHistory {display:flex;align-items:center;gap:8px;font-size:11px;color:var(--mute);padding:7px 8px;background:var(--soft);border-radius:6px;margin:8px 0;flex-wrap:wrap}
 .cacheHistory span {flex:1;min-width:65px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cacheHistory b {color:var(--fg)}
+
+.limits {display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.limits>div {display:grid;grid-template-columns:1fr auto;align-items:center;flex:1;min-width:145px;padding:7px 12px;background:var(--soft);border-radius:8px}
+.limits b {font-size:16px;color:var(--accent)}
+.limits small {grid-column:1/-1}
+.dualQuota {
+ display:grid;
+ grid-template-columns:1fr 76px 1fr;
+ align-items:center;
+ gap:14px;
+ background:var(--soft);
+ border-radius:10px;
+ padding:10px 4px;
+ margin-top:10px;
+}
+.dualQuota div {display:grid;gap:1px;text-align:right}
+.dualQuota div:last-child {text-align:left}
+.dualQuota b {font-size:21px;line-height:1.2}
+.dualQuota div:first-child b {color:var(--accent)}
+.dualQuota svg {width:100%}
