@@ -4,7 +4,7 @@
 
 [![Release](https://img.shields.io/github/v/release/buyinakili/TokenLilt?label=release)](https://github.com/buyinakili/TokenLilt/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/buyinakili/TokenLilt/total?label=downloads)](https://github.com/buyinakili/TokenLilt/releases)
-[![MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-blue)](LICENSE)
+[![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 **Windows 上的 Codex 用量悬浮窗。** 一眼看清 5 小时和每周剩余额度，点开就能按对话查 Token 消耗、缓存命中率和预估费用。支持 Codex 桌面端和 CLI，数据在本机处理，无需 API Key。
 
@@ -97,4 +97,4 @@ node test.cjs
 
 `Capsule.cs` 管理窗口和托盘，`TokenLiltLink.cs` 负责桌面联动，`monitor.cjs` 增量读取日志，`ui/` 提供界面。使用 `TokenLilt.exe --preview <绝对目录>` 生成公开预览时，请将 `CODEX_HOME` 指向模拟数据。
 
-TokenLilt 是独立社区项目，原创部分采用 [MITNC-1.0（MIT + NO CLAUDE）](LICENSE)。该许可允许商用，但不向 Anthropic 及第 2 条列出的其他主体授权。Microsoft.Web.WebView2 1.0.3650.58 的 x64 加载器和 .NET 组件随附 [Microsoft 许可](vendor/LICENSE.txt) 和 [第三方声明](vendor/NOTICE.txt)。
+TokenLilt 是独立社区项目，原创部分采用 [MIT 许可](LICENSE)。Microsoft.Web.WebView2 1.0.3650.58 的 x64 加载器和 .NET 组件随附 [Microsoft 许可](vendor/LICENSE.txt) 和 [第三方声明](vendor/NOTICE.txt)。
