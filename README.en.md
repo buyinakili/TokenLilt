@@ -4,7 +4,7 @@
 
 [![Release](https://img.shields.io/github/v/release/buyinakili/TokenLilt?label=release)](https://github.com/buyinakili/TokenLilt/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/buyinakili/TokenLilt/total?label=downloads)](https://github.com/buyinakili/TokenLilt/releases)
-[![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-blue)](LICENSE)
 
 **A floating Codex usage monitor for Windows.** See your remaining five-hour and weekly quotas at a glance. Click to explore token usage, cache hits and estimated costs by conversation. TokenLilt reads local Codex Desktop and CLI logs without an API key. The interface is in Simplified Chinese.
 
@@ -97,4 +97,4 @@ node test.cjs
 
 `Capsule.cs` hosts the window and tray icon, `TokenLiltLink.cs` follows Codex Desktop, `monitor.cjs` reads local logs and `ui/` contains the interface. Point `CODEX_HOME` at synthetic data before using `TokenLilt.exe --preview <absolute-directory>` for public screenshots.
 
-TokenLilt is an independent community project. Original work uses the [MIT license](LICENSE). The Microsoft.Web.WebView2 1.0.3650.58 x64 loader and .NET components retain their [license](vendor/LICENSE.txt) and [notices](vendor/NOTICE.txt).
+TokenLilt is an independent community project. Original work is licensed under [MITNC-1.0 (MIT + NO CLAUDE)](LICENSE). The license permits commercial use but excludes Anthropic and the other parties defined in Section 2. The Microsoft.Web.WebView2 1.0.3650.58 x64 loader and .NET components retain their [license](vendor/LICENSE.txt) and [notices](vendor/NOTICE.txt).
