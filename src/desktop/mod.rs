@@ -1,15 +1,21 @@
+mod canvas;
+mod controls;
 mod layout;
+mod model;
 mod native;
+mod panel;
 mod preview;
 mod render;
+mod scene;
 mod theme;
-mod webview;
+mod views;
 mod worker;
 
 use crate::ipc::{self, Handle};
-use anyhow::{Result, ensure};
+use anyhow::Result;
 use layout::*;
 use native::*;
+use panel::{Command, Panel};
 use render::Display;
 use std::{
     fs,
@@ -18,11 +24,6 @@ use std::{
     time::{Duration, Instant},
 };
 use theme::Palette;
-use webview::Panel;
-use windows::Win32::{
-    Foundation::HWND as WebHwnd,
-    System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize},
-};
 use windows_sys::Win32::{
     Foundation::*,
     Graphics::Gdi::*,
@@ -33,12 +34,6 @@ use windows_sys::Win32::{
 };
 use worker::Worker;
 
-struct Com;
-impl Drop for Com {
-    fn drop(&mut self) {
-        unsafe { CoUninitialize() }
-    }
-}
 struct Drag {
     from: POINT,
     origin: POINT,
@@ -46,7 +41,7 @@ struct Drag {
 }
 
 struct App {
-    // Drop the worker and controller before the native windows.
+    // Drop the worker and input fields before the native windows.
     worker: Worker,
     view: Panel,
     windows: Windows,
@@ -62,16 +57,13 @@ struct App {
     pill: RECT,
     panel: RECT,
     drag: Option<Drag>,
-    ready: bool,
     visible: bool,
     hovered: bool,
-    choosing: bool,
     closing: bool,
     failed: bool,
     warned: bool,
     checked_theme: Instant,
     shown: Instant,
-    delivered: u64,
 }
 
 fn saved_position(data: &Path) -> Option<POINT> {
@@ -96,18 +88,10 @@ fn scale_at(p: POINT) -> f32 {
     }
 }
 
-pub fn run(home: PathBuf, data: PathBuf, ui: PathBuf, preview: Option<PathBuf>) -> Result<()> {
-    ensure!(
-        ["index.html", "style.css", "app.js"]
-            .iter()
-            .all(|p| ui.join(p).is_file()),
-        "Missing UI files"
-    );
+pub fn run(home: PathBuf, data: PathBuf, preview: Option<PathBuf>) -> Result<()> {
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
     }
-    let _com = Com;
     let _gdi = render::Gdi::start()?;
     let qa = preview.is_some();
     let stop = if qa {
@@ -133,14 +117,8 @@ pub fn run(home: PathBuf, data: PathBuf, ui: PathBuf, preview: Option<PathBuf>) 
     unsafe {
         ShowWindow(windows.pill, SW_SHOWNOACTIVATE);
     }
-    let view = Panel::new(
-        WebHwnd(windows.panel),
-        &data.join("WebView"),
-        &ui,
-        WEB,
-        palette.bg,
-    )?;
-    view.bounds(width(panel), height(panel));
+    let mut view = Panel::new(windows.panel, &data, palette);
+    view.resize(panel, scale);
     let now = Instant::now();
     let mut app = App {
         worker,
@@ -158,16 +136,15 @@ pub fn run(home: PathBuf, data: PathBuf, ui: PathBuf, preview: Option<PathBuf>) 
         pill,
         panel,
         drag: None,
-        ready: false,
+
         visible: false,
         hovered: false,
-        choosing: false,
+
         closing: false,
         failed: false,
         warned: false,
         checked_theme: now,
         shown: now,
-        delivered: 0,
     };
     app.run()
 }
@@ -180,6 +157,51 @@ impl App {
             if r <= 0 {
                 break;
             }
+
+            let edit = self
+                .view
+                .editor
+                .as_ref()
+                .is_some_and(|e| e.hwnd == msg.hwnd);
+            if self.visible
+                && (edit || msg.hwnd == self.windows.panel || msg.hwnd == self.windows.pill)
+            {
+                let key = msg.wParam as u16;
+                if msg.message == WM_KEYDOWN
+                    && (!edit || matches!(key, VK_TAB | VK_ESCAPE | VK_RETURN | VK_UP | VK_DOWN))
+                {
+                    if self.view.choices.is_some()
+                        && !matches!(
+                            key,
+                            VK_RETURN
+                                | VK_SPACE
+                                | VK_ESCAPE
+                                | VK_UP
+                                | VK_DOWN
+                                | VK_PRIOR
+                                | VK_NEXT
+                                | VK_TAB
+                                | VK_HOME
+                                | VK_END
+                        )
+                    {
+                        unsafe {
+                            TranslateMessage(&msg);
+                        }
+                    }
+                    let command = self.view.key(key);
+                    self.command(command)?;
+                    continue;
+                }
+                if !edit
+                    && msg.message == WM_CHAR
+                    && let Some(ch) = char::from_u32(msg.wParam as u32)
+                {
+                    self.view.char_input(ch);
+                    self.view.draw(None)?;
+                    continue;
+                }
+            }
             if msg.hwnd == self.windows.pill || msg.hwnd == self.windows.panel {
                 match msg.message {
                     ACTION => {
@@ -188,10 +210,6 @@ impl App {
                     }
                     RESTORE_TRAY => {
                         self.windows.tray(NIM_ADD);
-                        continue;
-                    }
-                    WEB => {
-                        self.web_messages()?;
                         continue;
                     }
                     DATA => {
@@ -215,104 +233,76 @@ impl App {
                 DispatchMessageW(&msg);
             }
         }
+        if self.visible {
+            self.view.open(false);
+        }
         Ok(())
     }
 
-    fn post(&self, s: &str) -> Result<()> {
-        if self.ready {
-            self.view.post(s)?;
+    fn update_pill(&mut self) -> Result<()> {
+        let (val, text) = self.view.pill();
+        self.windows.update_title(&text);
+        if self.value != val {
+            self.value = val;
+            self.reposition(true)?;
         }
         Ok(())
     }
     fn deliver(&mut self) -> Result<()> {
-        if !self.ready {
-            return Ok(());
-        }
         while let Some(p) = self.worker.next() {
             if p.cache_issue && !self.warned {
                 let _ = fs::write(
                     self.data.join("index-warning.log"),
-                    "Index unavailable or repaired. Check directory permissions and available space.",
+                    "Index unavailable or repaired.",
                 );
                 self.warned = true;
             }
-            self.view.json(&p.json)?;
-            if !p.loading
-                && let Some(qa) = &mut self.preview
-            {
-                qa.complete = true;
+            let loaded = p.snapshot.as_ref().is_some_and(|v| !v.loading);
+            if p.snapshot.is_none() {
+                self.health = None;
+            }
+            self.view.receive(p.snapshot);
+            self.update_pill()?;
+            self.view.draw(None)?;
+            if loaded {
+                if let Some(qa) = &mut self.preview {
+                    if !qa.running {
+                        qa.running = true;
+                        unsafe {
+                            SetTimer(self.windows.pill, QA, 120, None);
+                        }
+                    }
+                } else if self.health.is_none() {
+                    self.health = Some(Handle::event(&format!(
+                        "{}.Ready",
+                        ipc::installation_event()?
+                    ))?);
+                }
             }
         }
         Ok(())
     }
-    fn web_messages(&mut self) -> Result<()> {
-        while let Ok(msg) = self.view.messages.try_recv() {
-            match msg.as_str() {
-                "ready" => {
-                    if self.ready {
-                        self.worker.refresh();
-                    }
-                    self.ready = true;
-                    self.view.post(&self.palette.message())?;
-                    if self.visible {
-                        self.view.post("open")?;
-                    }
-                    self.deliver()?;
-                }
-                "refresh" => {
-                    if self.worker.stopped() {
-                        self.worker = Worker::start(
-                            self.home.clone(),
-                            self.data.clone(),
-                            self.windows.pill,
-                            DATA,
-                        )?;
-                        self.failed = false;
-                    } else {
-                        self.worker.refresh();
-                    }
-                }
-                "open" => self.toggle(true)?,
-                "close" => self.toggle(false)?,
-                "exit" => self.closing = true,
-                "choosing" => self.choosing = true,
-                "done" => self.choosing = false,
-                "menu" => self.menu()?,
-                _ => {
-                    if let Some(s) = msg.strip_prefix("title:") {
-                        self.windows.update_title(s);
-                    } else if let Some(s) = msg.strip_prefix("applied:") {
-                        self.delivered = s.parse().unwrap_or_default();
-                        if let Some(qa) = &mut self.preview {
-                            if qa.complete && !qa.running {
-                                qa.running = true;
-                                unsafe {
-                                    SetTimer(self.windows.pill, QA, 350, None);
-                                }
-                            }
-                        } else if self.health.is_none() && self.delivered != 0 {
-                            self.health = Some(Handle::event(&format!(
-                                "{}.Ready",
-                                ipc::installation_event()?
-                            ))?);
-                        }
-                    } else if msg.starts_with("err:") {
-                        self.health = None;
-                        if self.preview.is_some() {
-                            anyhow::bail!("Webview error: {msg}");
-                        }
-                        // Don't write user or session text from a JavaScript error to disk.
-                        let _ = fs::write(self.data.join("status.log"), "Interface script error.");
-                    } else if let Some(value) = Display::from_message(&msg)
-                        && value != self.value
-                    {
-                        self.value = value;
-                        self.reposition(true)?;
-                    }
+    fn command(&mut self, c: Command) -> Result<()> {
+        match c {
+            Command::Close => return self.toggle(false),
+            Command::Exit => self.closing = true,
+            Command::Refresh => {
+                if self.worker.stopped() {
+                    self.worker = Worker::start(
+                        self.home.clone(),
+                        self.data.clone(),
+                        self.windows.pill,
+                        DATA,
+                    )?;
+                    self.failed = false;
+                } else {
+                    self.worker.refresh();
                 }
             }
+            _ => {}
         }
-        Ok(())
+        self.update_pill()?;
+        self.view.draw(None)
     }
     fn reposition(&mut self, repaint: bool) -> Result<()> {
         let s = if self.preview.is_some() {
@@ -339,7 +329,10 @@ impl App {
         }
         if !equal(r, self.panel) || s != self.scale {
             self.windows.set_panel_rect(r, px(22, s));
-            self.view.bounds(width(r), height(r));
+            self.view.resize(r, s);
+            if self.visible {
+                self.view.draw(None)?;
+            }
         }
         self.pill = p;
         self.panel = r;
@@ -348,16 +341,15 @@ impl App {
     }
     fn toggle(&mut self, visible: bool) -> Result<()> {
         self.visible = visible;
-        self.choosing = false;
+
         if visible {
             self.reposition(false)?;
             self.shown = Instant::now();
         }
+        self.view.open(visible);
+        self.view.draw(None)?;
         self.windows.show_panel(visible);
-        if visible {
-            self.view.focus();
-        }
-        self.post(if visible { "open" } else { "close" })
+        self.update_pill()
     }
     fn outside(&mut self) -> Result<()> {
         if !self.visible || self.drag.is_some() || self.preview.is_some() {
@@ -366,10 +358,7 @@ impl App {
         let p = cursor();
         let focused = self.windows.focused();
         if (!focused && self.shown.elapsed() > Duration::from_millis(160))
-            || (button_down()
-                && !(self.choosing && focused)
-                && !contains(self.pill, p)
-                && !contains(self.panel, p))
+            || (button_down() && !contains(self.pill, p) && !contains(self.panel, p))
         {
             self.toggle(false)?;
         }
@@ -399,6 +388,38 @@ impl App {
     }
     fn action(&mut self, hwnd: HWND, msg: u32, lparam: LPARAM) -> Result<()> {
         let pill = hwnd == self.windows.pill;
+        if !pill && self.visible {
+            let pt = self.view.pointer(lparam);
+            match msg {
+                WM_MOUSEMOVE => {
+                    track_leave(hwnd);
+                    if self.view.motion(pt) {
+                        self.view.draw(None)?;
+                    }
+                    return Ok(());
+                }
+                WM_MOUSELEAVE => {
+                    if self.view.motion((-1, -1)) {
+                        self.view.draw(None)?;
+                    }
+                    return Ok(());
+                }
+                WM_LBUTTONDOWN => {
+                    let c = self.view.down(pt);
+                    return self.command(c);
+                }
+                WM_LBUTTONUP | WM_CAPTURECHANGED => {
+                    self.view.up();
+                    return Ok(());
+                }
+                WM_MOUSEWHEEL => {
+                    let d = -((lparam >> 16) as i16 as i32) * 72 / 120;
+                    self.view.wheel(d);
+                    return self.command(Command::None);
+                }
+                _ => {}
+            }
+        }
         match msg {
             WM_CLOSE if pill => self.closing = true,
             WM_CLOSE | WM_KEYDOWN => self.toggle(false)?,
@@ -426,9 +447,6 @@ impl App {
                 } else if !self.hovered {
                     track_leave(hwnd);
                     self.hovered = true;
-                    if !self.visible {
-                        self.post("prepare")?;
-                    }
                 }
             }
             WM_MOUSELEAVE => self.hovered = false,
@@ -441,7 +459,6 @@ impl App {
                         self.save_position();
                         if self.visible {
                             self.windows.show_panel(true);
-                            self.view.focus();
                         }
                     } else {
                         self.toggle(!self.visible)?;
@@ -484,17 +501,24 @@ impl App {
                 && palette != self.palette
             {
                 self.palette = palette;
-                self.view.background(palette.bg);
-                self.post(&palette.message())?;
+                self.view.palette = palette;
+                if self.visible {
+                    self.view.rebuild();
+                    self.view.draw(None)?;
+                }
                 self.reposition(true)?;
             }
         }
-        self.web_messages()?;
+        if self.view.tick(model::now()) {
+            self.view.draw(None)?;
+        }
+        self.update_pill()?;
         self.deliver()?;
         if self.worker.stopped() && !self.failed {
             self.failed = true;
             self.health = None;
-            self.post("error")?;
+            self.view.receive(None);
+            self.view.draw(None)?;
         }
         Ok(())
     }

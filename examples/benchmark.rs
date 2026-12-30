@@ -17,10 +17,8 @@ fn main() -> anyhow::Result<()> {
     index.scan(|_| partial = Some(start.elapsed().as_millis()))?;
     reporter.timings.update(&home);
     let report = reporter.snapshot(&index, false);
-    let data = report.message(None, 1)?;
     let mut stats = report.summary(&index.stats, start.elapsed().as_millis());
     stats["first_result_ms"] = partial.map(|v| v as u64).into();
-    stats["json_bytes"] = data.len().into();
     println!("{stats}");
     Ok(())
 }

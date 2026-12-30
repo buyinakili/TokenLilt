@@ -14,20 +14,15 @@ if (-not [Environment]::Is64BitOperatingSystem -or $env:PROCESSOR_ARCHITECTURE -
 if (Test-Path -LiteralPath "$PSScriptRoot\Cargo.toml") {
     throw 'Build from source with tools\build.ps1, then run the installer from the extracted ZIP.'
 }
-$files = @('TokenLilt.exe','TokenLiltLink.exe','WebView2Loader.dll','LICENSE','THIRD-PARTY.txt',
-    'ui\index.html','ui\app.js','ui\style.css','vendor\LICENSE.txt','vendor\NOTICE.txt')
+$files = @('TokenLilt.exe','TokenLiltLink.exe','LICENSE','THIRD-PARTY.txt')
 foreach ($name in $files) {
     if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $name) -PathType Leaf)) {
         throw "Missing $name. Extract the complete TokenLilt archive and retry."
     }
 }
-$clients = @('HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\*','HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\*')
-if (!(Get-ItemProperty $clients -ErrorAction SilentlyContinue | Where-Object { $_.name -match 'WebView2' -and $_.pv -and $_.pv -ne '0.0.0.0' })) {
-    throw 'Install Microsoft Edge WebView2 Evergreen Runtime: https://developer.microsoft.com/microsoft-edge/webview2/'
-}
 foreach ($exe in 'TokenLilt.exe','TokenLiltLink.exe') {
     $version = (Get-Item -LiteralPath (Join-Path $PSScriptRoot $exe)).VersionInfo.ProductVersion
-    if ($version -ne '2.0.0') { throw "Unexpected version of $exe. Extract the entire TokenLilt 2.0.0 ZIP." }
+    if ($version -ne '2.1.0') { throw "Unexpected version of $exe. Extract the entire TokenLilt 2.1.0 ZIP." }
 }
 if ($CheckOnly) { Write-Host 'Prerequisites OK'; return }
 $dest = [IO.Path]::GetFullPath($Destination).TrimEnd('\')
@@ -42,7 +37,7 @@ $stage = Join-Path $parent ('TokenLiltBuild-' + [guid]::NewGuid().ToString('N'))
 $marker = '.tokenlilt-managed'
 $previous = "$stage.previous"
 function Move-TokenLiltDirectory([string]$FromPath, [string]$ToPath) {
-    # Windows may hold a short-lived lock after the process or WebView closes.
+    # Windows may hold a short-lived lock after the process closes.
     # Retry a rename only while the source still exists and no target was created.
     for ($attempt = 0; $attempt -le 20; $attempt++) {
         try {
@@ -70,7 +65,8 @@ function Save-TokenLiltBackup($old, $installed) {
             if ($entry.Name -ne 'ui') { throw 'Extra folder in previous installation.' }
         } elseif ($entry.Name -notin $allowed) { throw 'Extra file in previous installation.' }
     }
-    $uiFiles = @(Get-ChildItem -LiteralPath "$old\ui" -Force)
+    $uiFiles = @()
+    if (Test-Path -LiteralPath "$old\ui") { $uiFiles = @(Get-ChildItem -LiteralPath "$old\ui" -Force) }
     foreach ($item in $uiFiles) {
         if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
             $item.Name -notin @('app.js','index.html','style.css')) { throw 'Unrecognized UI file.' }
@@ -94,16 +90,14 @@ function Save-TokenLiltBackup($old, $installed) {
     else { [IO.File]::Move($temp,$archive) }
     [IO.File]::WriteAllText($digest,$hash)
     foreach ($item in $uiFiles) { [IO.File]::Delete($item.FullName) }
-    [IO.Directory]::Delete("$old\ui")
+    if (Test-Path -LiteralPath "$old\ui") { [IO.Directory]::Delete("$old\ui") }
     foreach ($item in $entries) { if (!$item.PSIsContainer) { [IO.File]::Delete($item.FullName) } }
     [IO.Directory]::Delete($old)
     Write-Host "Previous version: $archive"
 }
 try {
-    [IO.Directory]::CreateDirectory("$stage\ui") | Out-Null
     foreach ($name in $files) {
-        $target = if ($name.StartsWith('ui\')) { "$stage\ui" } else { $stage }
-        Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $target
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $stage
     }
     [IO.File]::WriteAllText((Join-Path $stage $marker), 'TokenLilt-v2')
     if (Test-Path -LiteralPath $dest) {

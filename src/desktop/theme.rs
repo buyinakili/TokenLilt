@@ -42,7 +42,7 @@ impl Palette {
         Some(Self::parse(&text, system_dark()))
     }
 
-    // Only appearance fields reach the webview. Do not parse other config sections.
+    // Only appearance fields reach the panel. Do not parse other config sections.
     pub fn parse(text: &str, system_dark: bool) -> Self {
         let mut dark = system_dark;
         let mut section = "";
@@ -105,26 +105,21 @@ impl Palette {
             dark,
         }
     }
-    pub fn message(&self) -> String {
-        format!(
-            "theme:{},#{:06x},#{:06x},#{:06x}",
-            if self.dark { "dark" } else { "light" },
-            self.bg & 0xffffff,
-            self.ink & 0xffffff,
-            self.accent & 0xffffff
-        )
-    }
 }
 
 #[test]
 fn reads_only_desktop_colors() {
     let config = "[desktop]\nappearanceTheme = 'light'\n[desktop.appearanceLightChromeTheme]\nsurface='#efefef' # ok\nink='#0a0b0c'\naccent='#1b2c3d'\n[ignored]\naccent='#112233'";
+    let light = Palette::parse(config, true);
+    assert!(!light.dark);
     assert_eq!(
-        Palette::parse(config, true).message(),
-        "theme:light,#efefef,#0a0b0c,#1b2c3d"
+        [light.bg, light.ink, light.accent],
+        [0xffefefef, 0xff0a0b0c, 0xff1b2c3d]
     );
+    let dark = Palette::parse("", true);
+    assert!(dark.dark);
     assert_eq!(
-        Palette::parse("", true).message(),
-        "theme:dark,#212121,#ececec,#80bfff"
+        [dark.bg, dark.ink, dark.accent],
+        [0xff212121, 0xffececec, 0xff80bfff]
     );
 }

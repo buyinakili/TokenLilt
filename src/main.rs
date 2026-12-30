@@ -80,7 +80,7 @@ fn launch(root: &Path, args: &[std::ffi::OsString]) -> Result<()> {
         }
         return Ok(());
     };
-    desktop::run(home, data, root.join("ui"), preview)
+    desktop::run(home, data, preview)
 }
 fn main() -> ExitCode {
     let args: Vec<_> = env::args_os().skip(1).collect();
@@ -93,7 +93,7 @@ fn main() -> ExitCode {
     if let Err(e) = launch(root, &args) {
         if args.is_empty() {
             let msg = ipc::wide(&format!(
-                "无法启动 TokenLilt。请检查可写目录和 WebView2 运行库。\n{e}"
+                "无法启动 TokenLilt。请检查运行目录和文件权限。\n{e}"
             ));
             unsafe {
                 MessageBoxW(

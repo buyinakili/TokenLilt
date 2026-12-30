@@ -272,8 +272,7 @@ impl Index {
                     self.stats.cache_errors += 1;
                 }
                 self.files.insert(src.path, change.entry);
-                // A warm rebuild normally finishes before WebView2 starts. Skip
-                // sending all cached rows twice while a few appends are pending.
+                // Skip sending all cached rows twice while a few appends are pending.
                 if cold
                     && !sent
                     && self.stats.reused == 0

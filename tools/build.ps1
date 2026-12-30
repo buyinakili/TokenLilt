@@ -39,14 +39,12 @@ try {
         Copy-Item -LiteralPath (Join-Path $built $file) -Destination $package
     }
     # Explicit allowlist. Never include even a single runtime profile, index or log.
-    foreach ($file in 'AGENTS.md','install.ps1','install.cmd','LICENSE','THIRD-PARTY.txt','README.md',
-            'README.en.md','ui\index.html','ui\app.js','ui\style.css','vendor\LICENSE.txt','vendor\NOTICE.txt',
+    foreach ($file in 'AGENTS.md','install.ps1','install.cmd','LICENSE','THIRD-PARTY.txt','README.md','README.en.md',
             'docs\mini.png','docs\stats.png','docs\light.png','docs\calls.png') {
         $output = Join-Path $package $file
         [IO.Directory]::CreateDirectory((Split-Path -Parent $output)) | Out-Null
         Copy-Item -LiteralPath (Join-Path $src $file) -Destination $output
     }
-    Copy-Item -LiteralPath "$src\vendor\WebView2Loader.dll" -Destination $package
     & "$package\install.ps1" -CheckOnly
     $zip = Join-Path $OutDir "TokenLilt-$version-windows-x64.zip"
     Compress-Archive -LiteralPath $package -DestinationPath $zip -Force

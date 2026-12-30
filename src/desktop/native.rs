@@ -15,7 +15,6 @@ use windows_sys::{
     core::w,
 };
 
-pub const WEB: u32 = WM_APP + 1;
 pub const DATA: u32 = WM_APP + 2;
 pub const ACTION: u32 = WM_APP + 3;
 pub const TRAY: u32 = WM_APP + 4;
@@ -25,14 +24,29 @@ pub const OUTSIDE: usize = 2;
 pub const QA: usize = 3;
 static EXPLORER: AtomicU32 = AtomicU32::new(0);
 
-// Win32 and COM can dispatch nested messages. Forward only integer values, then
+// Win32 callbacks can dispatch nested messages. Forward only integer values, then
 // mutate application state in the outer pump, never via aliased raw pointers.
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         match msg {
+            WM_PAINT => {
+                super::canvas::paint(hwnd);
+                return 0;
+            }
+            WM_ERASEBKGND => return 1,
+            WM_CTLCOLOREDIT => return super::controls::edit_color(wparam as HDC),
+            WM_MOUSEWHEEL => {
+                PostMessageW(hwnd, ACTION, msg as usize, wparam as isize);
+                return 0;
+            }
             WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONUP | WM_CAPTURECHANGED
             | WM_DISPLAYCHANGE | WM_DPICHANGED | WM_MOUSELEAVE | WM_CLOSE | TRAY => {
-                PostMessageW(hwnd, ACTION, msg as usize, lparam);
+                PostMessageW(
+                    hwnd,
+                    ACTION,
+                    msg as usize,
+                    if msg == WM_DPICHANGED { 0 } else { lparam },
+                );
                 return 0;
             }
             WM_KEYDOWN if wparam == VK_ESCAPE as usize => {
@@ -209,8 +223,18 @@ impl Windows {
     pub fn show_panel(&self, visible: bool) {
         unsafe {
             if visible {
-                ShowWindow(self.panel, SW_SHOW);
-                SetForegroundWindow(self.panel);
+                ShowWindow(
+                    self.panel,
+                    if self.preview {
+                        SW_SHOWNOACTIVATE
+                    } else {
+                        SW_SHOW
+                    },
+                );
+                if !self.preview {
+                    SetForegroundWindow(self.panel);
+                    SetFocus(self.panel);
+                }
                 if !self.preview {
                     SetTimer(self.pill, OUTSIDE, 32, None);
                 }

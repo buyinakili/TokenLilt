@@ -70,29 +70,7 @@ pub enum Display {
     Single(String, Option<f32>),
     Dual([f32; 2]),
 }
-fn percent(s: &str) -> Option<f32> {
-    s.parse::<f32>().ok().filter(|n| (0.0..=100.0).contains(n))
-}
 impl Display {
-    pub fn from_message(msg: &str) -> Option<Self> {
-        if let Some(s) = msg.strip_prefix("dual:") {
-            let (a, b) = s.split_once(',')?;
-            Some(Self::Dual([percent(a)?, percent(b)?]))
-        } else {
-            let s = msg
-                .strip_prefix("quota:")
-                .or_else(|| msg.strip_prefix("usage:"))?;
-            if s.chars().count() > 12 {
-                return None;
-            }
-            let rem = if msg.starts_with("quota:") {
-                s.strip_suffix('%').and_then(percent)
-            } else {
-                None
-            };
-            Some(Self::Single(s.to_owned(), rem))
-        }
-    }
     pub fn width(&self) -> i32 {
         match self {
             Self::Dual(_) => 110,
@@ -336,19 +314,4 @@ pub fn draw(
         ensure!(ok != 0, "UpdateLayeredWindow failed");
     }
     Ok(())
-}
-
-#[test]
-fn limits_are_bounded() {
-    assert_eq!(
-        Display::from_message("dual:82,37"),
-        Some(Display::Dual([82., 37.]))
-    );
-    assert_eq!(
-        Display::from_message("quota:98%"),
-        Some(Display::Single("98%".into(), Some(98.)))
-    );
-    for v in ["dual:NaN,42", "dual:1,101", "dual:-1,0", "dual:4,1,0"] {
-        assert_eq!(Display::from_message(v), None);
-    }
 }

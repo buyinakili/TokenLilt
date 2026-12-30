@@ -1,5 +1,6 @@
-//! The indexer owns SQLite and all mutable usage state. Only compact webview
-//! packets cross threads, never pointers to UI state or COM interfaces.
+//! The indexer owns SQLite and all mutable usage state. The panel shares
+//! immutable snapshots with the worker, without serialization.
+use std::sync::Arc;
 use std::{
     path::PathBuf,
     sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender},
@@ -19,8 +20,7 @@ enum Command {
 }
 
 pub struct Packet {
-    pub json: String,
-    pub loading: bool,
+    pub snapshot: Option<Arc<Snapshot>>,
     pub cache_issue: bool,
 }
 pub struct Worker {
@@ -46,7 +46,6 @@ impl Worker {
                     hwnd,
                     notify,
                     last: None,
-                    version: 0,
                 };
                 let mut index = Index::new(home.clone(), &cache);
                 let mut reporter = Reporter::default();
@@ -75,8 +74,7 @@ impl Worker {
                         Err(_) => {
                             output.last = None;
                             if !output.post(Packet {
-                                json: "{\"error\":true}".into(),
-                                loading: false,
+                                snapshot: None,
                                 cache_issue: false,
                             }) {
                                 return;
@@ -124,8 +122,7 @@ struct Output {
     send: SyncSender<Packet>,
     hwnd: usize,
     notify: u32,
-    last: Option<Snapshot>,
-    version: u64,
+    last: Option<Arc<Snapshot>>,
 }
 impl Output {
     fn post(&self, packet: Packet) -> bool {
@@ -138,21 +135,14 @@ impl Output {
         true
     }
     fn push(&mut self, data: Snapshot, cache_issue: bool) -> bool {
-        if self.last.as_ref() == Some(&data) {
+        if self.last.as_deref() == Some(&data) {
             return true;
         }
-        self.version += 1;
-        let Ok(json) = data.message(self.last.as_ref(), self.version) else {
-            return false;
-        };
-        if !self.post(Packet {
-            json,
-            loading: data.loading,
+        let data = Arc::new(data);
+        self.last = Some(data.clone());
+        self.post(Packet {
+            snapshot: Some(data),
             cache_issue,
-        }) {
-            return false;
-        }
-        self.last = Some(data);
-        true
+        })
     }
 }

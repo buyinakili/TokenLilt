@@ -304,7 +304,7 @@ fn corrupt_cache_rebuilds_and_unwritable_cache_falls_back() {
 }
 
 #[test]
-fn delta_transmits_only_new_and_revised_rows() {
+fn appends_leave_the_previous_native_snapshot_unchanged() {
     let f = Fixture::new();
     f.append(&exact(1));
     f.append(&exact(2));
@@ -315,14 +315,9 @@ fn delta_transmits_only_new_and_revised_rows() {
     f.append(&exact(3));
     index.scan(|_| {}).unwrap();
     let current = reporter.snapshot(&index, false);
-    let patch: Value = serde_json::from_str(&current.message(Some(&old), 2).unwrap()).unwrap();
-    assert_eq!(patch["base"], 1);
-    assert_eq!(patch["remove"], 0);
-    assert_eq!(patch["start"], 0);
-    assert_eq!(patch["rows"].as_array().unwrap().len(), 1);
-    let full: Value = serde_json::from_str(&current.message(None, 3).unwrap()).unwrap();
-    assert!(full["base"].is_null());
-    assert_eq!(full["rows"].as_array().unwrap().len(), 3);
+    assert_eq!(old.rows.len(), 2);
+    assert_eq!(current.rows.len(), 3);
+    assert_eq!(&current.rows[1..], &old.rows);
 }
 #[test]
 fn large_tool_results_do_not_change_offsets_or_count_as_usage() {

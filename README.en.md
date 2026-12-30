@@ -1,24 +1,12 @@
-# TokenLilt 2.0.0
+# TokenLilt 2.1.0 · Local native build
 
 [简体中文](README.md) · English
 
-This Windows desktop widget shows Codex quota, per-conversation usage, cache hits and estimated costs. The Rust desktop app, background helper and indexer share the existing WebView2 interface. The interface is in Simplified Chinese.
-
-[![Release](https://img.shields.io/github/v/release/buyinakili/TokenLilt?label=release)](https://github.com/buyinakili/TokenLilt/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/buyinakili/TokenLilt/total?label=downloads)](https://github.com/buyinakili/TokenLilt/releases)
-[![MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-blue)](LICENSE)
+This Windows desktop widget shows Codex quota, per-conversation usage, cache hits and estimated costs. The Simplified Chinese UI is written in Rust with Win32, GDI and GDI+.
 
 ## Install
 
-Send this to an agent that can install software on your PC.
-
-~~~text
-Install https://github.com/buyinakili/TokenLilt
-~~~
-
-[Download the Windows x64 ZIP](https://github.com/buyinakili/TokenLilt/releases/latest/download/TokenLilt-windows-x64.zip) · [Release notes](https://github.com/buyinakili/TokenLilt/releases/latest)
-
-Extract the entire Windows x64 archive into a writable folder. Windows 10/11 and the Microsoft Edge WebView2 runtime are required. Prebuilt packages run without Node.js, Rust, a separate .NET desktop runtime or an API key.
+Extract the supplied `TokenLilt-2.1.0-windows-x64.zip` in a writable directory on Windows 10/11 x64. This is a local build. GitHub v2.0.0 still uses WebView2. The native build runs without WebView2, Node.js, Rust, a separate .NET runtime or an API key.
 
 - Run `TokenLilt.exe` for portable use.
 - Run `install.cmd` to install for the current user with a desktop shortcut.
@@ -31,9 +19,9 @@ Extract the entire Windows x64 archive into a writable folder. Windows 10/11 and
 
 Run `.\TokenLiltLink.exe --stop` in the installed directory, then exit from the system tray. Version 2 also supports `.\TokenLilt.exe --quit`. In the new package, repeat the install command using the same destination and startup options. Example command for an existing custom installation is `.\install.cmd -Destination "D:\Apps\TokenLilt" -Follow`. The default path is `%LOCALAPPDATA%\Programs\TokenLilt`.
 
-Managed 1.x and 2.x installations retain their `data` folder. The installer rotates one rollback archive at `data\TokenLilt-previous.zip`. Extra files and modified archives are left intact, with a warning. For a portable upgrade, move the old `data` folder into the new extraction after both programs have stopped.
+Managed 1.x and 2.x installations retain their `data` folder. Native preferences live in `data/preferences.json`. The installer preserves the old WebView profile for rollback. Conversion of old browser settings is a separate step. The installer rotates one rollback archive at `data\TokenLilt-previous.zip`. Extra files and modified archives are left intact, with a warning. For a portable upgrade, move the old `data` folder into the new extraction after both programs have stopped.
 
-To roll back, stop both programs, verify the previous ZIP against its companion SHA-256, and extract it into an empty directory. Confirm both executables and the UI are present. Move the current installation aside, put the extracted program folder at the original location, and restore the saved `data` folder there. Start the helper or widget as before. Uninstall by removing the matching shortcuts and program folder after saving any desired settings.
+To roll back, stop both programs, verify the previous ZIP against its companion SHA-256, and extract it into an empty directory. Confirm both executables and the resources for that version are present. Move the current installation aside, put the extracted program folder at the original location, and restore the saved `data` folder there. Start the helper or widget as before. Uninstall by removing the matching shortcuts and program folder after saving any desired settings.
 
 ## Local index and privacy
 
@@ -55,10 +43,9 @@ Use stable x64 Rust with MSVC Build Tools or LLVM-MinGW with Clang, LLD and wind
 
 ~~~powershell
 cargo test --locked --all-targets
-node test.cjs
 .\tools\build.ps1
 ~~~
 
-The ZIP is written to `dist`. Node.js is used only for development tests and sample generation. Run `cargo run --release --example benchmark -- <scratch-directory>` twice to inspect cold and warm index behavior. Create synthetic data with `node tools/fixture.cjs <new-directory> --dark`, set `CODEX_HOME` to that directory, then run `TokenLilt.exe --preview <output-directory>` to exercise the UI.
+The ZIP is written to `dist`. Node.js is used only for sample generation. Run `cargo run --release --example benchmark -- <scratch-directory>` twice to inspect cold and warm index behavior. Create synthetic data with `node tools/fixture.cjs <new-directory> --dark`, set `CODEX_HOME` to that directory, then run `TokenLilt.exe --preview <output-directory>` to exercise the UI.
 
-Original code uses [MITNC-1.0](LICENSE). See [third-party notices](THIRD-PARTY.txt), [WebView2 license](vendor/LICENSE.txt) and [notices](vendor/NOTICE.txt).
+Original code uses [MITNC-1.0](LICENSE). See [third-party notices](THIRD-PARTY.txt).

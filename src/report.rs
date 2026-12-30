@@ -1,4 +1,4 @@
-//! Stable, compact wire format shared with the existing WebView.
+//! Compact immutable snapshot shared between indexer and native UI.
 use crate::{
     index::{Index, Stats},
     limits::{self, Quota},
@@ -121,52 +121,6 @@ impl Reporter {
 }
 
 impl Snapshot {
-    /// Send only the changed range. A version mismatch causes the UI to request a full snapshot.
-    pub fn message(&self, previous: Option<&Self>, version: u64) -> serde_json::Result<String> {
-        #[derive(Serialize)]
-        struct Packet<'a> {
-            version: u64,
-            base: Option<u64>,
-            start: usize,
-            remove: usize,
-            rows: &'a [Row],
-            sessions: &'a [SessionLabel],
-            quota: &'a Option<Quota>,
-            loading: bool,
-            failed: usize,
-        }
-        let mut start = 0;
-        let mut end = self.rows.len();
-        let mut remove = 0;
-        if let Some(old) = previous {
-            start = self
-                .rows
-                .iter()
-                .zip(&old.rows)
-                .take_while(|(a, b)| a == b)
-                .count();
-            let same_end = self.rows[start..]
-                .iter()
-                .rev()
-                .zip(old.rows[start..].iter().rev())
-                .take_while(|(a, b)| a == b)
-                .count();
-            end -= same_end;
-            remove = old.rows.len() - start - same_end;
-        }
-        serde_json::to_string(&Packet {
-            version,
-            base: previous.map(|_| version - 1),
-            start,
-            remove,
-            rows: &self.rows[start..end],
-            sessions: &self.sessions,
-            quota: &self.quota,
-            loading: self.loading,
-            failed: self.failed,
-        })
-    }
-
     /// Aggregate diagnostics only. Never return names, paths, prompts or request identifiers.
     pub fn summary(&self, stats: &Stats, elapsed_ms: u128) -> serde_json::Value {
         let mut input = 0u64;
