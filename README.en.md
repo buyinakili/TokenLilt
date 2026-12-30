@@ -1,12 +1,12 @@
-# TokenLilt 2.1.0 · Local native build
+# TokenLilt 2.1.1 · Local native build
 
 [简体中文](README.md) · English
 
-This Windows desktop widget shows Codex quota, per-conversation usage, cache hits and estimated costs. The Simplified Chinese UI is written in Rust with Win32, GDI and GDI+.
+This Windows desktop widget shows Codex quota, per-conversation usage, cache hits and estimated costs. The Simplified Chinese UI is written in Rust with Win32, DirectWrite, Direct2D and GDI+.
 
 ## Install
 
-Extract the supplied `TokenLilt-2.1.0-windows-x64.zip` in a writable directory on Windows 10/11 x64. This is a local build. GitHub v2.0.0 still uses WebView2. The native build runs without WebView2, Node.js, Rust, a separate .NET runtime or an API key.
+Extract the supplied `TokenLilt-2.1.1-windows-x64.zip` in a writable directory on Windows 10/11 x64. This is a local build. GitHub v2.0.0 still uses WebView2. The native build runs without WebView2, Node.js, Rust, a separate .NET runtime or an API key.
 
 - Run `TokenLilt.exe` for portable use.
 - Run `install.cmd` to install for the current user with a desktop shortcut.

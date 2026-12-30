@@ -1,12 +1,12 @@
-# TokenLilt 2.1.0 · 本机原生版
+# TokenLilt 2.1.1 · 本机原生版
 
 简体中文 · [English](README.en.md)
 
-Windows 上的 Codex 用量悬浮窗。显示 5 小时和每周剩余额度，按会话查看 Token、缓存和费用估算。悬浮窗、面板、日志索引和联动程序均使用 Rust，界面采用 Win32、GDI 和 GDI+。
+Windows 上的 Codex 用量悬浮窗。显示 5 小时和每周剩余额度，按会话查看 Token、缓存和费用估算。悬浮窗、面板、日志索引和联动程序均使用 Rust，界面采用 Win32、DirectWrite、Direct2D 和 GDI+。
 
 ## 安装
 
-使用随附的 `TokenLilt-2.1.0-windows-x64.zip`。本版仅在本机提供，GitHub 上的 2.0.0 仍使用 WebView2。将安装包解压至 Windows 10/11 x64 的可写目录。运行时无需 WebView2、Rust、Node.js、.NET 桌面运行库或 API Key。
+使用随附的 `TokenLilt-2.1.1-windows-x64.zip`。本版仅在本机提供，GitHub 上的 2.0.0 仍使用 WebView2。将安装包解压至 Windows 10/11 x64 的可写目录。运行时无需 WebView2、Rust、Node.js、.NET 桌面运行库或 API Key。
 
 | 需求 | 操作 |
 | --- | --- |

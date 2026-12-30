@@ -42,6 +42,8 @@ enum Item {
     Text(String, i32, u32, u32, bool),
     Arc(f32, f32, u32, f32),
     Age(i64, u32),
+    Chevron(u32),
+    SelectedTab,
 }
 pub struct Hit {
     pub b: Rect,
@@ -110,9 +112,9 @@ impl Scene {
             let b = [left, y + 2, w, 21];
             let on = j == active;
             if on {
-                self.fill(b, p.tint(9), 6);
+                self.items.push((b, Item::SelectedTab));
             }
-            self.text(b, l, 11, if on { p.ink } else { p.tint(67) }, C, on);
+            self.text(b, l, 11, p.ink, C, false);
             self.click(b, action(j));
             left += w + 1;
         }
@@ -132,7 +134,8 @@ impl Scene {
             let b = [14 + 153 * j as i32, y, 124, 26];
             self.boxed(b, p);
             self.text([b[0] + 7, y, 93, 26], d.to_string(), 12, p.ink, L, false);
-            self.text([b[0] + 95, y, 25, 26], "▾", 13, p.ink, C, false);
+            self.items
+                .push(([b[0] + 103, y, 16, 26], Item::Chevron(p.tint(88))));
             self.click(b, Action::Date(j == 0));
         }
         self.text([139, y, 27, 26], "至", 11, p.tint(67), C, false);
@@ -169,7 +172,8 @@ impl Scene {
             L,
             false,
         );
-        self.text([x + w - 21, y, 16, h], "⌄", 14, p.ink, C, true);
+        self.items
+            .push(([x + w - 21, y, 16, h], Item::Chevron(p.tint(88))));
         self.lists.insert(l, options);
         self.click(b, Action::Open(l));
     }
@@ -205,7 +209,7 @@ impl Scene {
         (hover, focused): (Option<usize>, Option<usize>),
         time: i64,
     ) {
-        let clip = c.clip([1, TOP, 498, h - FOOT - TOP]);
+        c.clip([1, TOP, 498, h - FOOT - TOP]);
         for &(mut b, ref item) in &self.items {
             b[1] -= scroll;
             if b[1] + b[3] + 8 < TOP || b[1] - 8 >= h - FOOT {
@@ -241,9 +245,11 @@ impl Scene {
                 continue;
             }
             match item {
+                Item::SelectedTab => c.fill(b, p.tint(16), 6),
                 Item::Text(text, size, col, align, bold) => {
                     c.text(b, text, *size, *col, *align, *bold)
                 }
+                Item::Chevron(col) => c.chevron(b, *col, Direction::Down, false),
                 Item::Age(t, col) => c.text(b, &last(*t, time), 11, *col, L, false),
                 _ => {}
             }
@@ -252,7 +258,7 @@ impl Scene {
             let [x, y, w, h] = hit.b;
             c.fill([x + 3, y + h - scroll - 2, w - 6, 2], p.accent, 1);
         }
-        c.restore(clip);
+        c.restore();
     }
 }
 pub fn header(c: &mut Canvas, t: usize, p: Palette, hover: Option<usize>) {
@@ -261,9 +267,9 @@ pub fn header(c: &mut Canvas, t: usize, p: Palette, hover: Option<usize>) {
         let b = [260 + 76 * i as i32, 9, 72, 30];
         let active = t == i + 1;
         if hover == Some(i + 1) || active {
-            c.fill(b, p.tint(if active { 9 } else { 12 }), 15);
+            c.fill(b, p.tint(if active { 12 } else { 6 }), 15);
         }
-        c.text(b, l, 12, if active { p.ink } else { p.tint(67) }, C, active);
+        c.text(b, l, 12, p.ink, C, false);
     }
     c.fill([1, 46, 498, 1], p.tint(12), 0);
 }
@@ -278,18 +284,21 @@ pub fn tooltip(c: &mut Canvas, p: Palette, hit: &Hit, mouse: (i32, i32), h: i32,
         parts.insert(1, last(t, time));
     }
     for (i, l) in parts.iter().enumerate() {
-        let mut line = String::new();
-        for ch in l.chars() {
-            line.push(ch);
-            if c.measure(&line, 12, i == 0) > 332 {
-                line.pop();
-                w = w.max(c.measure(&line, 12, i == 0));
-                lines.push(line);
-                line = ch.to_string();
+        // Measure once for the common case, then split long lines at character boundaries.
+        let mut rest = l.as_str();
+        while c.measure(rest, 12, i == 0) > 332 {
+            let cuts: Vec<_> = rest.char_indices().map(|x| x.0).collect();
+            if cuts.len() < 2 {
+                break;
             }
+            let fit = cuts.partition_point(|&end| c.measure(&rest[..end], 12, i == 0) <= 332);
+            let end = cuts[fit.saturating_sub(1).max(1)];
+            w = w.max(c.measure(&rest[..end], 12, i == 0));
+            lines.push(rest[..end].to_owned());
+            rest = &rest[end..];
         }
-        w = w.max(c.measure(&line, 12, i == 0));
-        lines.push(line);
+        w = w.max(c.measure(rest, 12, i == 0));
+        lines.push(rest.to_owned());
     }
     w += 26;
     let height = (lines.len() as i32 * 21 + 18).min(h - 10);
@@ -311,4 +320,35 @@ pub fn tooltip(c: &mut Canvas, p: Palette, hit: &Hit, mouse: (i32, i32), h: i32,
             j == 0,
         );
     }
+}
+
+#[test]
+fn selection_changes_background_only() {
+    let p = Palette::parse("", true);
+    let labels = |active| {
+        let mut scene = Scene::default();
+        scene.tabs(
+            (0, 0),
+            &["按轮", "按步查看 (99)", "总汇总"],
+            &[32, 96, 43],
+            active,
+            Action::Mode,
+            p,
+        );
+        let mut selected = None;
+        let mut text = vec![];
+        for (bounds, item) in scene.items {
+            match item {
+                Item::SelectedTab => selected = Some(bounds),
+                Item::Text(s, sz, color, align, bold) => {
+                    text.push((bounds, s, sz, color, align, bold))
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(selected, Some(text[active].0));
+        text
+    };
+    assert_eq!(labels(0), labels(1));
+    assert_eq!(labels(1), labels(2));
 }

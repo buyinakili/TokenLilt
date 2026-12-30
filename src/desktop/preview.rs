@@ -53,6 +53,24 @@ impl App {
         ensure!(v.prefs.tab == 2, "call tab");
         v.motion((-1, -1));
         shoot(v, "calls")?;
+        // Render matched label states at fractional and integer DPI settings.
+        for pct in [100, 125, 150, 200] {
+            let scale = pct as f32 / 100.;
+            let size = RECT {
+                left: 0,
+                top: 0,
+                right: px(500, scale),
+                bottom: px(540, scale),
+            };
+            v.resize(size, scale);
+            for tab in [1, 2] {
+                v.prefs.tab = tab;
+                v.rebuild();
+                shoot(v, &format!("dpi-{pct}-{tab}"))?;
+            }
+        }
+        v.resize(self.panel, self.scale);
+        v.rebuild();
         let mut detail = false;
         let mut pager = false;
         if let Some(hit) = v.scene.hits.iter().find(|h| h.action == Action::Detail(0)) {
@@ -140,7 +158,7 @@ impl App {
             serde_json::to_vec_pretty(&json!({
                "count":self.view.live.rows.len(),"fail":self.view.live.failed,"fixed":equal(original,self.pill),
                "pager":pager,"detail":detail,"session":session,"reopened":reopened,"closed":!self.visible,
-               "quota":self.view.live.quota,"calendar":true,"settings":true,"layouts":63
+               "quota":self.view.live.quota,"calendar":true,"settings":true,"layouts":63,"scales":[100,125,150,200]
             }))?,
         )?;
         self.closing = true;

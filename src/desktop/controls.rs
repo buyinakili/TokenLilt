@@ -86,7 +86,7 @@ impl Editor {
                 DEFAULT_CHARSET as u32,
                 0,
                 0,
-                5,
+                ANTIALIASED_QUALITY as u32,
                 0,
                 w!("Segoe UI"),
             );
@@ -207,7 +207,7 @@ impl Choices {
             if i == self.at {
                 c.fill([x + 4, top, w - 9, 25], p.tint(12), 5);
             }
-            c.text([x + 11, top, w - 23, 25], text, 12, p.ink, L, i == self.at);
+            c.text([x + 11, top, w - 23, 25], text, 12, p.ink, L, false);
         }
         if self.n < self.count {
             let height = (((h - 8) as usize * self.n / self.count) as i32).max(14);
@@ -288,8 +288,13 @@ impl Calendar {
         let [x, y, _, _] = self.area;
         c.fill(self.area, p.tint(18), 8);
         c.fill(inset(self.area, 1), p.bg, 7);
-        for (dx, text) in [(5, "‹"), (38, "«"), (182, "»"), (215, "›")] {
-            c.text([x + dx, y + 3, 33, 30], text, 17, p.ink, C, true);
+        for (dx, dir, double) in [
+            (5, Direction::Left, false),
+            (38, Direction::Left, true),
+            (182, Direction::Right, true),
+            (215, Direction::Right, false),
+        ] {
+            c.chevron([x + dx, y + 3, 33, 30], p.tint(88), dir, double);
         }
         c.text(
             [x + 68, y + 3, 118, 30],
@@ -324,15 +329,13 @@ impl Calendar {
                 b,
                 &d.day().to_string(),
                 12,
-                if d == self.day {
-                    p.accent
-                } else if d.month() == self.day.month() {
+                if d.month() == self.day.month() {
                     p.ink
                 } else {
                     p.tint(54)
                 },
                 C,
-                d == self.day,
+                false,
             );
         }
         c.text([x + 6, y + 204, 242, 26], "今天", 12, p.accent, C, true);

@@ -567,7 +567,7 @@ fn monthly(u: &mut Scene, y: i32, s: &Snapshot, a: &Settings, p: Palette) {
             10,
             if active { p.accent } else { p.tint(67) },
             C,
-            active,
+            false,
         );
         u.hit([x, y + 35, 39, 134], Action::None, tip, None);
     }

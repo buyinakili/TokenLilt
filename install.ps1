@@ -22,7 +22,7 @@ foreach ($name in $files) {
 }
 foreach ($exe in 'TokenLilt.exe','TokenLiltLink.exe') {
     $version = (Get-Item -LiteralPath (Join-Path $PSScriptRoot $exe)).VersionInfo.ProductVersion
-    if ($version -ne '2.1.0') { throw "Unexpected version of $exe. Extract the entire TokenLilt 2.1.0 ZIP." }
+    if ($version -ne '2.1.1') { throw "Unexpected version of $exe. Extract the entire TokenLilt 2.1.1 ZIP." }
 }
 if ($CheckOnly) { Write-Host 'Prerequisites OK'; return }
 $dest = [IO.Path]::GetFullPath($Destination).TrimEnd('\')
