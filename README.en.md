@@ -4,7 +4,19 @@
 
 This Windows desktop widget shows Codex quota, per-conversation usage, cache hits and estimated costs. The Rust desktop app, background helper and indexer share the existing WebView2 interface. The interface is in Simplified Chinese.
 
-## Local installation
+[![Release](https://img.shields.io/github/v/release/buyinakili/TokenLilt?label=release)](https://github.com/buyinakili/TokenLilt/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/buyinakili/TokenLilt/total?label=downloads)](https://github.com/buyinakili/TokenLilt/releases)
+[![MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-blue)](LICENSE)
+
+## Install
+
+Send this to an agent that can install software on your PC.
+
+~~~text
+Install https://github.com/buyinakili/TokenLilt
+~~~
+
+[Download the Windows x64 ZIP](https://github.com/buyinakili/TokenLilt/releases/latest/download/TokenLilt-windows-x64.zip) · [Release notes](https://github.com/buyinakili/TokenLilt/releases/latest)
 
 Extract the entire Windows x64 archive into a writable folder. Windows 10/11 and the Microsoft Edge WebView2 runtime are required. Prebuilt packages run without Node.js, Rust, a separate .NET desktop runtime or an API key.
 
@@ -27,7 +39,7 @@ To roll back, stop both programs, verify the previous ZIP against its companion 
 
 The app checks `sessions` and `archived_sessions` under `CODEX_HOME` (default `%USERPROFILE%\.codex`) about every three seconds. It handles JSONL and Zstandard, deduplicates response IDs and uses legacy token counts when exact records are missing.
 
-A separate SQLite index for each home lives under `data\usage-v2-*.sqlite`. After initial indexing, unchanged files reuse their cached records. Growing logs resume at the last complete row after a boundary check. Replacements, truncations and modified compressed files are rebuilt individually. Missing files are removed from the index. If the cache cannot be written, the monitor can run in memory. To force a full rebuild, stop the app and move the relevant index aside.
+A separate SQLite index for each home lives under `data\usage-v2-*.sqlite`. After initial indexing, unchanged files reuse their cached records. Growing logs resume at the last complete row after a boundary check. Replacements, truncations and modified compressed files are rebuilt individually. Missing files are removed from the index. If the cache cannot be written, the monitor can run in memory. Edits to the middle of a file combined with an append can escape boundary checks. To force a full rebuild, stop the app and move the relevant index aside.
 
 The index includes usage, model names, timestamps, project basenames, session suffixes, hashed identifiers, quotas and file positions. Titles come from `session_index.jsonl`. Prompts, tool output and credentials are excluded from the index. The local index is unencrypted. Keep the entire `data` folder private. The app reads timing estimates from the available Codex log database in read-only mode. Some historical timings may disappear after log rotation.
 

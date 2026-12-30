@@ -4,7 +4,19 @@
 
 Windows 上的 Codex 用量悬浮窗。显示 5 小时和每周剩余额度，按会话查看 Token、缓存和费用估算。2.0 使用 Rust 处理桌面窗口、日志、索引和联动，保留原有 WebView2 界面与偏好设置。
 
-## 本地安装
+[![Release](https://img.shields.io/github/v/release/buyinakili/TokenLilt?label=release)](https://github.com/buyinakili/TokenLilt/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/buyinakili/TokenLilt/total?label=downloads)](https://github.com/buyinakili/TokenLilt/releases)
+[![MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-blue)](LICENSE)
+
+## 安装
+
+让可以操作本机的 Agent 安装，发送这句话即可。
+
+~~~text
+帮我安装 https://github.com/buyinakili/TokenLilt
+~~~
+
+[下载 Windows x64 便携版 ZIP](https://github.com/buyinakili/TokenLilt/releases/latest/download/TokenLilt-windows-x64.zip) · [版本说明](https://github.com/buyinakili/TokenLilt/releases/latest)
 
 解压随附的 Windows x64 便携包。需要 Windows 10/11 x64 和 Microsoft Edge WebView2 运行库。运行时无需安装 Rust、Node.js 或单独的 .NET 桌面运行库。用量与计价均在本机处理，无需 API Key。
 
@@ -32,6 +44,7 @@ Windows 上的 Codex 用量悬浮窗。显示 5 小时和每周剩余额度，�
 - 每约 3 秒检查 `CODEX_HOME` 的 `sessions`、`archived_sessions`。默认使用 `%USERPROFILE%\.codex`。支持 JSONL 和 Zstandard 压缩日志，按响应去重。优先使用精确的用量记录，旧日志可从 `token_count` 估算。
 - 首次读取建立 `data\usage-v2-*.sqlite`。每个 Codex 主目录使用单独的索引。后续启动只解析发生变化的日志。普通文件增长时核对边界后续读，遇到截断、替换或压缩内容变化时重建对应文件。已移除的日志会从索引中剔除。
 - 索引保存用量、时间、模型、项目短名、会话尾号、散列标识、额度和续读位置等统计元数据。对话标题按需从 `session_index.jsonl` 读取。对话正文、工具内容、完整路径和凭据不写入索引。索引没有加密，分享安装包时请勿包含 `data`。
+- 普通日志按追加方式读取。若其他工具重写了历史文件中段并同时追加内容，边界检查可能漏掉修改，建议按下文步骤重建索引。
 - 本地计时来自可用的 `logs_*.sqlite`，只读查询。按步首字和速度是估算值。按轮首字优先采用完成记录。缺失项显示横线。日志被清理后，部分历史计时可能无法复原。
 - 若索引不可写，程序会使用内存继续统计。需要手动重建时先退出程序，把对应的 `usage-v2-*.sqlite` 移到备份目录再启动。保留 `WebView` 和 `position` 才能保留偏好和位置。不要删除 Codex 原始日志。
 
