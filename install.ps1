@@ -60,6 +60,49 @@ $stage = Join-Path $parent ('TokenLiltBuild-' + [guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($stage) | Out-Null
 $marker = '.tokenlilt-managed'
 $previous = "$stage.previous"
+function Save-TokenLiltBackup($old, $installed) {
+    # Rotate only our own rollback archive. Leave any unrecognized files untouched.
+    $data = Join-Path $installed 'data'
+    $archive = Join-Path $data 'TokenLilt-previous.zip'
+    $digest = "$archive.sha256"
+    $allowed = @($marker,'runtime.txt','TokenLilt.exe','TokenLiltLink.exe','monitor.cjs',
+        'tokenlilt.ico','LICENSE','LICENSE.txt','NOTICE.txt') + $libraries
+    $entries = @(Get-ChildItem -LiteralPath $old -Force)
+    foreach ($entry in $entries) {
+        if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked file in previous installation.' }
+        if ($entry.PSIsContainer) {
+            if ($entry.Name -ne 'ui') { throw 'Extra folder in previous installation.' }
+        } elseif ($entry.Name -notin $allowed) { throw 'Extra file in previous installation.' }
+    }
+    $uiFiles = @(Get-ChildItem -LiteralPath "$old\ui" -Force)
+    foreach ($item in $uiFiles) {
+        if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+            $item.Name -notin @('app.js','index.html','style.css')) { throw 'Unrecognized UI file.' }
+    }
+    [IO.Directory]::CreateDirectory($data) | Out-Null
+    foreach ($path in @($data,$archive,$digest)) {
+        if ((Test-Path -LiteralPath $path) -and ((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Linked backup path.'
+        }
+    }
+    if ((Test-Path -LiteralPath $archive) -or (Test-Path -LiteralPath $digest)) {
+        if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne [IO.File]::ReadAllText($digest)) {
+            throw 'Existing backup was modified.'
+        }
+    }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $temp = Join-Path $data ([IO.Path]::GetRandomFileName())
+    [IO.Compression.ZipFile]::CreateFromDirectory($old,$temp)
+    $hash = (Get-FileHash -LiteralPath $temp -Algorithm SHA256).Hash
+    if ([IO.File]::Exists($archive)) { [IO.File]::Replace($temp,$archive,[NullString]::Value) }
+    else { [IO.File]::Move($temp,$archive) }
+    [IO.File]::WriteAllText($digest,$hash)
+    foreach ($item in $uiFiles) { [IO.File]::Delete($item.FullName) }
+    [IO.Directory]::Delete("$old\ui")
+    foreach ($item in $entries) { if (!$item.PSIsContainer) { [IO.File]::Delete($item.FullName) } }
+    [IO.Directory]::Delete($old)
+    Write-Host "Previous version: $archive"
+}
 try {
     [IO.Directory]::CreateDirectory("$stage\ui") | Out-Null
     foreach ($name in $files) {
@@ -98,7 +141,10 @@ try {
         }
         throw
     }
-    if (Test-Path -LiteralPath $previous) { Write-Host "Previous version: $previous" }
+    if (Test-Path -LiteralPath $previous) {
+        try { Save-TokenLiltBackup $previous $dest }
+        catch { Write-Warning "Backup rotation skipped: $_ Previous folder: $previous" }
+    }
 } finally {
     if ((Test-Path -LiteralPath $stage) -and !(Test-Path -LiteralPath "$stage\data") -and (Split-Path $stage -Parent) -eq $parent -and (Split-Path $stage -Leaf) -match '^TokenLiltBuild-[0-9a-f]{32}$') {
         Remove-Item -LiteralPath $stage -Recurse -Force

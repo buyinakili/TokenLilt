@@ -1,5 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const {createHash}=require('node:crypto');
 const {createZstdDecompress}=require('node:zlib'),{createInterface}=require('node:readline');
 const home=process.env.CODEX_HOME||path.join(os.homedir(),'.codex');
 const files=new Map(), timings=new Map(), isTest=process.argv.includes('--test');
@@ -41,15 +42,38 @@ function walk(dir,out){
     if(f.isFile()&&/\.jsonl(\.zst)?$/.test(f.name))out.set(file,fs.statSync(file));
   }
 }
+// Concurrent conversations can report the prior cycle for a few minutes.
+// Logs carry no account ID. Compare whole snapshots only within a short overlap.
+const overlapMs=15*60*1000, resetJitterMs=60*1000;
 function getQuota(p,t){
   if(!p||p.limit_id&&p.limit_id!=='codex')return;
   const q={time:t};
   for(const w of [p.primary,p.secondary]){
     if(!w||!Number.isFinite(w.used_percent))continue;
     const key=w.window_minutes===10080?'week':w.window_minutes===300?'short':'';
-    if(key)q[key]=[Math.min(100,Math.max(0,100-w.used_percent)),(w.resets_at||0)*1000];
+    const reset=w.resets_at*1000;
+    if(key&&Number.isFinite(w.resets_at)&&reset>t&&reset<=t+w.window_minutes*60000+resetJitterMs)
+      q[key]=[Math.min(100,Math.max(0,100-w.used_percent)),reset];
   }
   if(q.week||q.short)return q;
+}
+function rememberQuota(f,q,plan){
+  f.quotas??=new Map();
+  const reset=(q.week||q.short)[1];
+  const kind=(plan||'')+(q.week?':week':':short');
+  const key=kind+':'+reset;
+  if(!f.quotas.has(key)||q.time>=f.quotas.get(key).q.time)f.quotas.set(key,{kind,reset,q});
+  f.lastQuota=Math.max(f.lastQuota||0,q.time);
+  for(const [id,x] of f.quotas)if(x.q.time<f.lastQuota-overlapMs)f.quotas.delete(id);
+}
+function selectQuota(candidates){
+  const latest=candidates.reduce((a,b)=>!a||b.q.time>a.q.time?b:a,null);
+  if(!latest)return null;
+  const recent=candidates.filter(x=>x.kind===latest.kind && x.q.time>=latest.q.time-overlapMs && x.reset>latest.q.time);
+  const newestReset=recent.reduce((max,x)=>Math.max(max,x.reset),0);
+  // Allow rounding differences in resets_at. Usage may legitimately decrease.
+  return recent.filter(x=>x.reset>=newestReset-resetJitterMs)
+    .reduce((q,x)=>!q||x.q.time>q.time?x.q:q,null);
 }
 function ingest(f,line){
  if(!line.includes('"token_usage_record"')&&!line.includes('"token_count"')&&!line.includes('"session_meta"')&&!line.includes('"turn_context"')&&!line.includes('"task_complete"')&&!line.includes('"task_started"'))return;
@@ -63,7 +87,7 @@ function ingest(f,line){
  const exact=e.type==='token_usage_record';
  if(!exact){
    if(e.type!=='event_msg'||p.type!=='token_count')return;
-   const q=getQuota(p.rate_limits,t); if(q)f.q=q;
+   const q=getQuota(p.rate_limits,t); if(q)rememberQuota(f,q,p.rate_limits.plan_type);
    if(p.info?.model_context_window)f.ctx=p.info.model_context_window;
    const total=p.info?.total_token_usage?.total_tokens;
    if(f.exact||!total||total===f.total)return;
@@ -101,6 +125,8 @@ async function read(file,s){
     }
   }finally{raw.destroy()}
  }
+ // Session array positions change between scans. Keep a stable, opaque filter key.
+ f.viewKey ??= createHash('sha256').update(path.basename(file).replace(/\.zst$/,'')).digest('hex').slice(0,24);
  f.mtime=s.mtimeMs;files.set(file,f);
 }
 // Estimate the interval from request log to first stream item. Never use tool duration as generation time.
@@ -139,12 +165,12 @@ function measure(group){
 function pack(loading,failed){
  pollTimings();
  const quotaSessions = new Set();
- const all=[],seen=new Set(),sessions=[],turns=new Map();let quota=null;
+ const all=[],seen=new Set(),sessions=[],turns=new Map(),candidates=[];
  for(const f of files.values()){
-  if(f.q&&(!quota||f.q.time>quota.time))quota=f.q;
+  if(f.quotas)for(const item of f.quotas.values())candidates.push(item);
   if(!f.rows.length)continue;
-  measure(f);const sid=sessions.length;sessions.push([f.project||'未命名',f.id.slice(-6),f.ctx||0,titles.get(f.id)||""]);
-  if (f.q) quotaSessions.add(sessions[sid]);
+  measure(f);const sid=sessions.length;sessions.push([f.project||'未命名',f.id.slice(-6),f.ctx||0,titles.get(f.id)||"",f.viewKey]);
+  if (f.quotas) quotaSessions.add(sessions[sid]);
   let step=0;
   for(const x of f.rows){
     step++;if(seen.has(x.id))continue;seen.add(x.id);
@@ -153,6 +179,7 @@ function pack(loading,failed){
   }
  }
  all.sort((a,b)=>b[0]-a[0]);
+ let quota=selectQuota(candidates);
  // A newer session without a quota snapshot may be an API-only conversation.
  if (all.length && quota && all[0][0] > quota.time) {
   const latest = sessions[all[0][1]];

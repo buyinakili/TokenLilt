@@ -45,7 +45,9 @@ Run `TokenLiltLink.exe` directly to enable this behavior just for the current si
 <details>
 <summary>Why is the quota stale or the usage count zero?</summary>
 
-Quotas come from local log snapshots. After a reset, a new record is needed to show the remaining allowance. Check the snapshot time in Preferences after switching accounts. Usage on other devices and calls missing from local logs cannot be counted.
+Quotas come from local Codex logs. The widget keeps refreshing while you browse pages, expand details or edit settings. Reopening the panel restores your last view, filters and scroll position.
+
+When multiple weekly cycles on the same plan appear within 15 minutes, TokenLilt prefers the later reset and takes the five-hour allowance from the same snapshot. The logs lack an account identifier, so switching back to an earlier cycle can temporarily show the previous account's limits. Hover for reset times and check the snapshot time in Preferences. A reset requires a new valid record. Local usage totals exclude calls missing from this device's logs.
 
 The first scan may take a moment. Zero records is normal on a new profile. Check `CODEX_HOME` and run `.\install.cmd -CheckOnly` in the extracted folder. Rerun the installer to refresh the Node path after a Codex update.
 
@@ -81,7 +83,7 @@ The widget follows Codex's dark, light or system mode using `desktop.appearanceT
 Run `.\TokenLiltLink.exe --stop` in the original folder, then exit the widget from its tray menu. Extract the new ZIP to a fresh folder.
 
 - **Portable** — Copy the original `data` folder into the new extraction before starting.
-- **Installed** — Rerun the installer with the same destination and options. The default location is `%LOCALAPPDATA%\Programs\TokenLilt`. It updates folders marked `.tokenlilt-managed`, preserves `data` and prints the backup path.
+- **Installed** — Rerun the installer with the same destination and options. The default location is `%LOCALAPPDATA%\Programs\TokenLilt`. It updates folders marked `.tokenlilt-managed`, preserves `data` and stores the previous build in `data\TokenLilt-previous.zip`. If it finds extra files or cannot rotate the backup, it keeps the old folder and prints its location.
 - **Uninstall** — Remove the desktop and Startup shortcuts, back up `data` if needed and delete the app folder. Codex keeps its session files separately.
 
 </details>

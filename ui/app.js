@@ -51,6 +51,37 @@ const model=m=>m.replace(/^gpt-([\d.]+)-(\w)(.*)$/,(_,v,l,n)=>'GPT-'+v+' '+l.toU
 let tab=1,mode=1,range=0,rank=0,metric=0,year=new Date().getFullYear(),from=day(Date.now()-6*D),to=day(Date.now()),page=0,expanded='',filter='',session='',fx=Number(localStorage.fx)||0,open=false,loading=true,failed=0,error=false;
 let q,rows=[],sessions=[],selection=[],groupRows=[],actual=0,age=0,pending=null,lastDraw=0;
 const maxPage=12, ranges=['今天','1天','7天','14天','30天','全部','自定义'];
+function readPanelState(){
+ try {
+  const state=JSON.parse(localStorage.panelState || 'null');
+  if([1,2,3].includes(state?.tab))return state;
+ } catch {}
+ return null;
+}
+let resumeView=readPanelState();
+if(resumeView)tab=resumeView.tab;
+function savePanelState(){
+ const state=resumeView ? {...resumeView,tab} : {
+  tab,mode,range,rank,metric,year,page,filter,sessionKey:sessions[session]?.[4],
+  scroll:main.scrollTop,...(range===6?{from,to}:{})
+ };
+ try{localStorage.panelState=JSON.stringify(state)}catch{}
+}
+function restorePanelState(state){
+ const index=(n,max,fallback=0)=>Number.isSafeInteger(n)&&n>=0&&n<=max?n:fallback;
+ mode=index(state.mode,2,1);
+ range=index(state.range,ranges.length-1);
+ rank=index(state.rank,1);
+ metric=index(state.metric,3);
+ if(Number.isInteger(state.year)&&state.year>=2000&&state.year<=date(Date.now()).getFullYear())year=state.year;
+ if(range===6){
+  const valid=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&day(+date(v+'T00:00:00'))===v;
+  if(valid(state.from)&&valid(state.to)&&state.from<=state.to){from=state.from;to=state.to}
+  else range=0;
+ }
+ page=tab===2?index(state.page,rows.length):0;
+ filter=state.filter&&rows.some(x=>x.m===state.filter)?state.filter:'';
+}
 function unpack(a){
  const [t,s,u,step,m,i,c,o,r,tt,ms,ft,effort,w,approx,cacheKnown]=a;
  const rate=priceFor(m),factor=!overrides.has(m)&&i>272000?2:1;
@@ -109,9 +140,9 @@ function quota() {
  if (!error && (display==='tokens'||(display==='auto'&&!limits.length)) && (!loading||rows.length)) {
   const midnight = new Date().setHours(0,0,0,0);
   let total = 0;
-  for (const row of rows) {
-   if (row.t < midnight) break;
-   total += row.total;
+  for (const row of pending?.rows || rows) {
+   if ((pending ? row[0] : row.t) < midnight) break;
+   total += pending ? row[5]+row[7] : row.total;
   }
   send('usage:'+K(total));
   send('title:TokenLilt · 今日 '+F(total)+' Token');
@@ -277,11 +308,12 @@ function callTable(){
  return s+'</tbody></table>'+(!groupRows.length?'<div class="empty">此范围暂无匹配记录</div>':'')+'<div class="pager"><small>速度单位 tok/s · 点击行展开 · — 无数据</small><aside></aside><button data-do="first" '+(!page?'disabled':'')+'>最新</button><button data-do="back" '+(!page?'disabled':'')+'>上一页</button>'+(page+1)+' / '+pages+'<button data-do="next" '+(page+1>=pages?'disabled':'')+'>下一页</button></div></section>'
 }
 function settings(){
- return pricingControls()+'<section><h3>显示与数据</h3>'+kv('额度更新时间',age?stamp(age):'等待用量记录')+kv('日志范围','本机活动及归档会话 · 约 3 秒检查一次')+kv('日志读取异常',failed+' 个文件')+'<div class="kv"><label for="fx">人民币参考汇率（每美元）</label><aside></aside><input type="number" id="fx" min="0" max="100" step=".01" placeholder="不折算" value="'+(fx||'')+'"></div></section><section><h3>统计口径</h3><div class="copy">周剩余来自最近一条有效的 Codex 7 天额度记录，过期后等待下一次调用。拖动圆环可移动，点击外部、再次点击圆环或按 Esc 收起。<br><br>步序按会话独立计数。缓存命中率按缓存输入占全部输入的比例计算。输出已含推理，其他输出包含正文和工具调用。<br><br>逐步首字与速度根据本机请求、首个流事件及响应结束时间估算。缺少匹配时显示 —。按轮首字使用已完成轮次的记录，均速仅计可匹配的输出和时长。<br><br>按内置参考价或自定义单价与倍率折算美元，未含工具、加速等费用，不代表订阅扣款。内置价格输入超过 272k 时按长上下文估算。无适用价格时显示 —。</div></section><section><h3>本机隐私</h3><p class="copy">仅读取本机用量和计时记录，不上传数据。统计限于本机可见的会话。项目名用于区分会话。</p><div class="space"></div><div class="row"><button data-do="refresh" class="action">重新读取</button><aside></aside><button data-do="exit" class="bad">退出悬浮窗</button></div></section>'
+ return pricingControls()+'<section><h3>显示与数据</h3>'+kv('额度更新时间','<span id="quotaTime">'+(age?stamp(age):'等待用量记录')+'</span>')+kv('日志范围','本机活动及归档会话 · 约 3 秒检查一次')+kv('日志读取异常',failed+' 个文件')+'<div class="kv"><label for="fx">人民币参考汇率（每美元）</label><aside></aside><input type="number" id="fx" min="0" max="100" step=".01" placeholder="不折算" value="'+(fx||'')+'"></div></section><section><h3>统计口径</h3><div class="copy">额度来自本机 Codex 日志。同套餐的周额度记录在 15 分钟内交错时，优先采用重置时间较晚的周期。切换账号后请核对更新时间和重置时间。拖动圆环可移动，点击外部、再次点击圆环或按 Esc 收起。<br><br>步序按会话独立计数。缓存命中率按缓存输入占全部输入的比例计算。输出已含推理，其他输出包含正文和工具调用。<br><br>逐步首字与速度根据本机请求、首个流事件及响应结束时间估算。缺少匹配时显示 —。按轮首字使用已完成轮次的记录，均速仅计可匹配的输出和时长。<br><br>按内置参考价或自定义单价与倍率折算美元，未含工具、加速等费用，不代表订阅扣款。内置价格输入超过 272k 时按长上下文估算。无适用价格时显示 —。</div></section><section><h3>本机隐私</h3><p class="copy">仅读取本机用量和计时记录，不上传数据。统计限于本机可见的会话。项目名用于区分会话。</p><div class="space"></div><div class="row"><button data-do="refresh" class="action">重新读取</button><aside></aside><button data-do="exit" class="bad">退出悬浮窗</button></div></section>'
 }
 function render(reset=false){
  if(!open && !lastDraw)return;
- const prev=reset?0:main.scrollTop;
+ const resume=resumeView&&!loading&&!error;
+ const prev=resume&&Number.isFinite(resumeView.scroll)?resumeView.scroll:reset?0:main.scrollTop;
  subset();
  const nav=['用量概览','调用明细','偏好设置'];
  $('nav').innerHTML=nav.map((l,i)=>'<button class="'+(i+1===tab?'on':'')+'" data-do="tab" data-n="'+(i+1)+'">'+l+'</button>').join('');
@@ -289,13 +321,27 @@ function render(reset=false){
  if ($('#priceModel')) showPrices();
  if(tab===1)refreshLimits();
  main.scrollTop=prev;lastDraw=Date.now();
+ if(resume)resumeView=null;
  $('#note').textContent=failed?failed+' 份日志未读取':loading?'正在补全历史数据…':tab===2?'已选 '+F(actual.length)+' 次 · '+usd(agg(actual).cost,3):tab===3?'本机数据':'共 '+F(selection.length)+' 次调用';
+}
+function updateQuota(snapshot){
+ q=snapshot;
+ age=q?.time||0;
+ quota();
+ const time=$('#quotaTime');
+ if(time)time.textContent=age?stamp(age):'等待用量记录';
+ if(open&&tab===1)refreshLimits();
 }
 function apply(p){
  if(p.error){error=true;quota();render();return}
+ const key=resumeView?.sessionKey || sessions[session]?.[4];
+ const needsRender=loading||error||!open;
  monthlyCache = null;
- error=false;loading=p.loading;failed=p.failed;sessions=p.sessions;rows=p.rows.map(unpack);q=p.quota;age=q?.time||0;quota();
- if(tab!==3)render();
+ error=false;loading=p.loading;failed=p.failed;sessions=p.sessions;rows=p.rows.map(unpack);updateQuota(p.quota);
+ if(!loading && resumeView)restorePanelState(resumeView);
+ const sid=key?sessions.findIndex(s=>s[4]===key):-1;
+ session=sid<0?'':String(sid);
+ if(tab!==3||needsRender)render();
 }
 function processPending(){if(pending){const p=pending;pending=null;apply(p)}}
 function refreshLimits(){
@@ -308,22 +354,22 @@ function refreshLimits(){
  }
 }
 function setPanelOpen(visible){
- // WinForms hides the native window. Keep its overview laid out for the next click.
+ // Keep the current view laid out while the native window is hidden.
  open=visible;
  hint.hidden=true;
  hoveredTip=null;
- const changedTab=tab!==1;
- tab=1;
- page=0;
- expanded='';
+ if(!visible)savePanelState();
  if(pending)processPending();
- else if(changedTab || !lastDraw)render(true);
- main.scrollTop=0;
+ else if(!lastDraw)render();
  if(!visible)return;
  refreshLimits();
+ if(tab===2){
+  const time=main.querySelector('time[data-last]');
+  if(time)time.textContent=lastCallLabel(Number(time.dataset.last));
+ }
  const now=Date.now();
- if(range===1 || day(lastDraw)!==day(now) || date(lastDraw).getHours()!==date(now).getHours()){
-  requestAnimationFrame(()=>{if(open && tab===1 && lastDraw<now)render(true)});
+ if(tab!==3 && (range===1 || day(lastDraw)!==day(now) || date(lastDraw).getHours()!==date(now).getHours())){
+  requestAnimationFrame(()=>{if(open && tab!==3 && lastDraw<now)render()});
  }
 }
 window.chrome.webview.addEventListener('message',e=>{
@@ -345,15 +391,19 @@ window.chrome.webview.addEventListener('message',e=>{
    }
    return;
   }
-  if(p==='error'){error=true;quota();render();return}
+  if(p==='error'){pending=null;error=true;quota();render();return}
   setPanelOpen(p==='open');
- }else if(open&&!loading&&(document.activeElement.matches('input,select')||!hint.hidden||expanded||page>0)){pending=p}
+ }else if(!p.error&&!error&&open&&!loading&&(document.activeElement.matches('input,select')||!hint.hidden||expanded||page>0)){
+  // Freeze the table while reading or editing, never the live widget.
+  pending=p;
+  updateQuota(p.quota);
+ }
  else{pending=null;apply(p)}
 });
 function refresh(){processPending();send('refresh');$('#note').textContent='刷新中…';setTimeout(()=>{quota();render()},800)}
 document.onclick=e=>{
  const b=e.target.closest('[data-do]');if(!b)return;let key=b.dataset.do,n=Number(b.dataset.n);hint.hidden=true;
- if(key==='exit')return send('exit');if(key==='refresh')return refresh();
+ if(key==='exit'){savePanelState();return send('exit')}if(key==='refresh')return refresh();
  let reset=false;
  if(key==='detail'){expanded=expanded===b.dataset.key?'':b.dataset.key;render();return}
  if(key==='rank')rank=n;
@@ -362,11 +412,11 @@ document.onclick=e=>{
  else if(key==='next')page++;
  else if(key==='back')page=Math.max(page-1,0);
  else {reset=true;page=0;
-  if(key==='tab'){tab=n;if(tab===2){filter='';session=''}}
+  if(key==='tab'){tab=n;resumeView=null;if(tab===2){filter='';session=''}}
   if(key==='range')range=n;
   if(key==='mode')mode=n;
  }
- expanded='';if(!page)processPending();render(reset);
+ expanded='';if(!page)processPending();render(reset);savePanelState();
 };
 main.onchange=e=>{
  const v=e.target.value;
@@ -380,7 +430,7 @@ main.onchange=e=>{
   return;
  }
  switch(e.target.id){case 'from':if(v&&v<=to)from=v;break;case 'to':if(v&&v>=from)to=v;break;case 'model':filter=v;break;case 'session':session=v;break;case 'year':year=+v;break;case 'fx':fx=+v>0&&+v<=100?+v:0;localStorage.fx=fx;break}
- page=0;expanded='';processPending();render()
+ page=0;expanded='';processPending();render();savePanelState()
 };
 let hoveredTip;
 function updateHint() {
@@ -404,7 +454,13 @@ main.onmousemove=e=>{
  hint.style.left=Math.max(5,Math.min(e.clientX+10,innerWidth-hint.offsetWidth-10))+'px';
  hint.style.top=(e.clientY+hint.offsetHeight+20<innerHeight?e.clientY+13:Math.max(6,e.clientY-hint.offsetHeight-10))+'px';
 };
-main.onmouseleave=main.onscroll=()=>{hint.hidden=true};
+main.onmouseleave=()=>{hint.hidden=true};
+let saveScroll;
+main.onscroll=()=>{
+ hint.hidden=true;
+ clearTimeout(saveScroll);
+ if(open&&!loading&&!error)saveScroll=setTimeout(savePanelState,150);
+};
 document.onkeydown=e=>{if(e.key==='Escape')send('close')};
 document.oncontextmenu=e=>{e.preventDefault();send('menu')};
 document.addEventListener('focusin',e=>{if(e.target.matches('select,input[type=date]'))send('choosing')});
