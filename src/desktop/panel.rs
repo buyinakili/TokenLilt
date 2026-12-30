@@ -728,7 +728,7 @@ impl Panel {
                     && self.editor.is_none()
                     && let Some(hit) = self.scene.hits.get(i)
                 {
-                    tooltip(c, p, hit, self.mouse, h, time);
+                    tooltip(c, p, hit, self.mouse, h, time, self.prefs.tab == 2);
                 }
             },
             save,

@@ -1,4 +1,4 @@
-# TokenLilt 2.1.1 · Local native build
+# TokenLilt 2.1.2 · Local native build
 
 [简体中文](README.md) · English
 
@@ -6,7 +6,7 @@ This Windows desktop widget shows Codex quota, per-conversation usage, cache hit
 
 ## Install
 
-Extract the supplied `TokenLilt-2.1.1-windows-x64.zip` in a writable directory on Windows 10/11 x64. This is a local build. GitHub v2.0.0 still uses WebView2. The native build runs without WebView2, Node.js, Rust, a separate .NET runtime or an API key.
+Extract the supplied `TokenLilt-2.1.2-windows-x64.zip` in a writable directory on Windows 10/11 x64. This is a local build. GitHub v2.0.0 still uses WebView2. The native build runs without WebView2, Node.js, Rust, a separate .NET runtime or an API key.
 
 - Run `TokenLilt.exe` for portable use.
 - Run `install.cmd` to install for the current user with a desktop shortcut.

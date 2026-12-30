@@ -7,7 +7,7 @@ try {
     $metadata = & cargo metadata --locked --offline --format-version 1 --filter-platform x86_64-pc-windows-gnu | ConvertFrom-Json
     if ($LASTEXITCODE) { throw 'Run the build and tests before collecting licenses.' }
     $output = [Text.StringBuilder]::new()
-    [void]$output.AppendLine('TokenLilt 2.1.1 - Third-party notices')
+    [void]$output.AppendLine('TokenLilt 2.1.2 - Third-party notices')
     [void]$output.AppendLine('SQLite is in the public domain. https://sqlite.org/copyright.html')
     [void]$output.AppendLine('Rust and third-party crates in the build, including development dependencies:')
     $notices = [ordered]@{}

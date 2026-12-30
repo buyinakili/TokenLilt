@@ -1,4 +1,4 @@
-# TokenLilt 2.1.1 for Windows x64
+# TokenLilt 2.1.2 for Windows x64
 
 Use the supplied native ZIP for this local build. The public v2.0.0 package uses WebView2. This installer preserves previous profiles and the index. Browser preferences need a separate migration before switching from v2.0.0 to native preferences in `data/preferences.json`.
 

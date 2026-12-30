@@ -700,9 +700,9 @@ fn calls(
         };
         let desc = format!(
             "{}\n{} · {}\n{}\n最近一次记录，下一次是否命中以实际返回为准",
-            t,
+            t.replace(['\r', '\n'], " "),
             date(r.0).format("%Y-%m-%d %H:%M:%S"),
-            model(&r.4),
+            model(&r.4).replace(['\r', '\n'], " "),
             info
         );
         let w = label_width(&last(r.0, now()), 11).clamp(84, 167);
@@ -858,13 +858,14 @@ fn calls(
             );
         }
         let mut tip = if let Some(i) = id {
-            format!("{}\n", title(s, i))
+            format!("{}\n", title(s, i).replace(['\r', '\n'], " "))
         } else {
             String::new()
         };
         tip += &format!(
-            "{}  {detail}\n{name}\n输入 {}（缓存 {}） · 输出 {}\n",
+            "{}  {detail}\n{}\n输入 {}（缓存 {}） · 输出 {}\n",
             stamp(v.t),
+            name.replace(['\r', '\n'], " "),
             number(v.input),
             number(v.cache),
             number(v.output)

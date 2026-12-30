@@ -273,53 +273,139 @@ pub fn header(c: &mut Canvas, t: usize, p: Palette, hover: Option<usize>) {
     }
     c.fill([1, 46, 498, 1], p.tint(12), 0);
 }
-pub fn tooltip(c: &mut Canvas, p: Palette, hit: &Hit, mouse: (i32, i32), h: i32, time: i64) {
-    if hit.tip.is_empty() {
-        return;
-    }
-    let mut lines: Vec<String> = vec![];
-    let mut w = 0;
-    let mut parts: Vec<_> = hit.tip.lines().map(str::to_owned).collect();
-    if let Some(t) = hit.last {
-        parts.insert(1, last(t, time));
-    }
-    for (i, l) in parts.iter().enumerate() {
-        // Measure once for the common case, then split long lines at character boundaries.
-        let mut rest = l.as_str();
-        while c.measure(rest, 12, i == 0) > 332 {
-            let cuts: Vec<_> = rest.char_indices().map(|x| x.0).collect();
+// Logical pixels. The call table, cache banner and column help share one width.
+const CALL_TIP_WIDTH: i32 = 280;
+const CALL_TIP_ROWS: usize = 8;
+const TIP_LINE: i32 = 21;
+const PAD_X: i32 = 13;
+const PAD_Y: i32 = 9;
+
+fn tip_layout(
+    parts: &[String],
+    calls: bool,
+    h: i32,
+    mouse: (i32, i32),
+    mut measure: impl FnMut(&str, bool) -> i32,
+) -> (Box4, Vec<(&str, bool)>) {
+    let available = ((h - 10 - PAD_Y * 2).max(0) / TIP_LINE) as usize;
+    let cap = if calls {
+        available.min(CALL_TIP_ROWS)
+    } else {
+        available
+    };
+    let limit = if calls {
+        CALL_TIP_WIDTH - PAD_X * 2
+    } else {
+        332
+    };
+    let mut width = if calls { limit } else { 0 };
+    let mut lines = vec![];
+    for (i, part) in parts.iter().enumerate() {
+        if lines.len() >= cap {
+            break;
+        }
+        let bold = i == 0;
+        let mut rest = part.as_str();
+        // Reserve space for each remaining field, especially usage and cost.
+        // DirectWrite trims the final line of an overflowing field with an ellipsis.
+        let reserve = if calls { parts.len() - 1 - i } else { 0 };
+        while lines.len() + 1 + reserve < cap && measure(rest, bold) > limit {
+            let cuts: Vec<_> = rest.char_indices().map(|v| v.0).collect();
             if cuts.len() < 2 {
                 break;
             }
-            let fit = cuts.partition_point(|&end| c.measure(&rest[..end], 12, i == 0) <= 332);
+            let fit = cuts.partition_point(|&end| measure(&rest[..end], bold) <= limit);
             let end = cuts[fit.saturating_sub(1).max(1)];
-            w = w.max(c.measure(&rest[..end], 12, i == 0));
-            lines.push(rest[..end].to_owned());
-            rest = &rest[end..];
+            let (head, tail) = rest.split_at(end);
+            if !calls {
+                width = width.max(measure(head, bold));
+            }
+            lines.push((head, bold));
+            rest = tail;
         }
-        w = w.max(c.measure(rest, 12, i == 0));
-        lines.push(rest.to_owned());
+        if !calls {
+            width = width.max(measure(rest, bold).min(limit));
+        }
+        lines.push((rest, bold));
     }
-    w += 26;
-    let height = (lines.len() as i32 * 21 + 18).min(h - 10);
-    let x = (mouse.0 + 10).min(490 - w).max(5);
+    let w = width + 2 * PAD_X;
+    let height = lines.len() as i32 * TIP_LINE + 2 * PAD_Y;
+    let x = (mouse.0 + 10).clamp(5, 490 - w);
     let y = if mouse.1 + height + 20 < h {
         mouse.1 + 13
     } else {
         (mouse.1 - height - 10).max(5)
     };
-    c.fill([x, y, w, height], p.tint(12), 8);
-    c.fill([x + 1, y + 1, w - 2, height - 2], p.tint(5), 7);
-    for (j, l) in lines.iter().take(((height - 10) / 21) as usize).enumerate() {
+    ([x, y, w, height], lines)
+}
+
+pub fn tooltip(
+    c: &mut Canvas,
+    p: Palette,
+    hit: &Hit,
+    mouse: (i32, i32),
+    h: i32,
+    time: i64,
+    calls: bool,
+) {
+    if hit.tip.is_empty() {
+        return;
+    }
+    let mut parts: Vec<_> = hit.tip.lines().map(str::to_owned).collect();
+    if let Some(t) = hit.last {
+        parts.insert(1, last(t, time));
+    }
+    let (bounds, lines) = tip_layout(&parts, calls, h, mouse, |s, bold| c.measure(s, 12, bold));
+    if lines.is_empty() {
+        return;
+    }
+    let [x, y, w, _] = bounds;
+    c.fill(bounds, p.tint(12), 8);
+    c.fill(inset(bounds, 1), p.tint(5), 7);
+    for (j, (line, bold)) in lines.into_iter().enumerate() {
         c.text(
-            [x + 13, y + 9 + j as i32 * 21, w - 24, 21],
-            l,
+            [
+                x + PAD_X,
+                y + PAD_Y + j as i32 * TIP_LINE,
+                w - 2 * PAD_X,
+                TIP_LINE,
+            ],
+            line,
             12,
             p.ink,
             L,
-            j == 0,
+            bold,
         );
     }
+}
+
+#[test]
+fn call_tips_share_a_width_and_leave_room_for_cost() {
+    let text = |s: &str, _: bool| s.chars().count() as i32 * 12;
+    let short = vec!["首字时间".to_string()];
+    let (small, _) = tip_layout(&short, true, 540, (12, 105), text);
+    let (other, _) = tip_layout(&short, false, 540, (12, 105), text);
+    assert_eq!(other[2], 74);
+    assert_eq!(small, [22, 118, 280, 39]);
+    let long = vec![
+        "超长对话名🚀".repeat(100),
+        "距上次调用 12 秒".into(),
+        "日期".into(),
+        "模型".repeat(45),
+        "输入和缓存".into(),
+        "估算费用".into(),
+    ];
+    let (large, lines) = tip_layout(&long, true, 540, (480, 504), text);
+    assert_eq!(large[2], small[2]);
+    assert_eq!(large[3], 186);
+    assert!(large[0] + large[2] <= 490 && large[1] + large[3] < 504);
+    assert_eq!(lines.len(), 8);
+    assert_eq!(lines[6].0, "输入和缓存");
+    assert_eq!(lines[7].0, "估算费用");
+    assert!(lines[0].1 && lines[1].1 && !lines[3].1);
+    let (short_panel, lines) = tip_layout(&long, true, 162, (480, 140), text);
+    assert!(short_panel[3] <= 152);
+    assert_eq!(lines.last().unwrap().0, "估算费用");
 }
 
 #[test]

@@ -77,6 +77,27 @@ impl App {
             let pt = (125, hit.b[1] + 9);
             v.motion(pt);
             shoot(v, "hint")?;
+            v.motion((188, 178));
+            shoot(v, "hint-head")?;
+            v.motion((56, 140));
+            shoot(v, "hint-cache")?;
+            if let Some(idx) = v
+                .scene
+                .hits
+                .iter()
+                .rposition(|h| matches!(h.action, Action::Detail(_)) && h.b[1] + 15 < v.h - 25)
+            {
+                let original = std::mem::take(&mut v.scene.hits[idx].tip);
+                let tail = original.split_once('\n').map(|x| x.1).unwrap_or(&original);
+                v.scene.hits[idx].tip = format!(
+                    "{}\n{}",
+                    "长标题换行测试 · TokenLilt 悬停提示 ".repeat(12),
+                    tail
+                );
+                v.motion((476, v.scene.hits[idx].b[1] + 9));
+                shoot(v, "hint-long")?;
+                v.scene.hits[idx].tip = original;
+            }
             v.down(pt);
             v.motion((-1, -1));
             detail = v.expanded.is_some();
