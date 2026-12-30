@@ -1,27 +1,56 @@
-# TokenLilt 2.1.2 · 本机原生版
+# TokenLilt 2.1.2
 
 简体中文 · [English](README.en.md)
 
-Windows 上的 Codex 用量悬浮窗。显示 5 小时和每周剩余额度，按会话查看 Token、缓存和费用估算。悬浮窗、面板、日志索引和联动程序均使用 Rust，界面采用 Win32、DirectWrite、Direct2D 和 GDI+。
+[![Release](https://img.shields.io/github/v/release/buyinakili/TokenLilt?label=release)](https://github.com/buyinakili/TokenLilt/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/buyinakili/TokenLilt/total?label=downloads)](https://github.com/buyinakili/TokenLilt/releases)
+[![MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-blue)](LICENSE)
+
+Windows 上的 Codex 用量悬浮窗。查看 5 小时和每周剩余额度，按对话追踪 Token、缓存命中率和估算费用。没有可用额度记录时，自动模式显示本机今日 Token。
+
+[**下载 Windows x64 版**](https://github.com/buyinakili/TokenLilt/releases/latest/download/TokenLilt-windows-x64.zip) · [2.1.2 更新说明](https://github.com/buyinakili/TokenLilt/releases/tag/v2.1.2) · [安装与升级](#安装)
+
+![双额度悬浮窗](docs/mini.png)
+
+| 调用明细 · 悬停查看单次调用 | 用量概览 · 额度与 Token 构成 |
+|:---:|:---:|
+| ![调用明细与固定宽度的悬停卡片](docs/calls.png) | ![浅色主题下的双额度与用量概览](docs/light.png) |
+
+<details>
+<summary>查看更多截图</summary>
+
+| 深色用量概览 | 计价与显示设置 |
+|:---:|:---:|
+| ![深色用量概览](docs/stats.png) | ![自定义模型单价、倍率和汇率](docs/settings.png) |
+
+</details>
+
+截图使用模拟数据。2.1.2 使用 Rust、Win32、DirectWrite 和 Direct2D 绘制原生面板，不再依赖 WebView2。悬停卡片宽度固定，最多显示 8 行，为用量和费用保留空间。
 
 ## 安装
 
-使用随附的 `TokenLilt-2.1.2-windows-x64.zip`。本版仅在本机提供，GitHub 上的 2.0.0 仍使用 WebView2。将安装包解压至 Windows 10/11 x64 的可写目录。运行时无需 WebView2、Rust、Node.js、.NET 桌面运行库或 API Key。
+把这句话发给能操作本机的 Agent 即可。
+
+~~~text
+帮我安装 https://github.com/buyinakili/TokenLilt
+~~~
+
+手动安装请下载 `TokenLilt-windows-x64.zip`，完整解压到可写目录。支持 Windows 10/11 x64，无需另装 Rust、Node.js 或 .NET 桌面运行库。用量统计在本机完成，无需提供 API Key。
 
 | 需求 | 操作 |
 | --- | --- |
 | 便携运行 | 双击 `TokenLilt.exe`，设置保存在当前目录的 `data` 中 |
 | 安装到当前用户 | 双击 `install.cmd`，默认创建桌面快捷方式 |
 | 跟随 Codex 开关 | 在解压目录的 PowerShell 中运行 `.\install.cmd -Follow` |
-| 让 Agent 安装 | 提供解压包，参考 [AGENTS.md](AGENTS.md) |
-
-![调用明细](docs/calls.png)
+| Agent 安装与验证 | 参阅 [AGENTS.md](AGENTS.md) |
 
 ## 升级和恢复
 
-1. 在原安装目录运行 `.\TokenLiltLink.exe --stop`，从系统托盘退出悬浮窗。2.0 也支持 `.\TokenLilt.exe --quit`。
+**从 2.0 升级前**，请记下旧版的自定义单价、倍率和汇率。安装器会保留窗口位置和用量索引。WebView2 中的偏好不会自动导入，首次使用原生版时请按需重新设置。2.1 系列将偏好保存在 `data\preferences.json`。
+
+1. 在原安装目录运行 `.\TokenLiltLink.exe --stop`，再从系统托盘退出悬浮窗。2.x 也支持 `.\TokenLilt.exe --quit`。
 2. 从另一个目录里的新包启动安装器，沿用原路径和联动选项。例如 `.\install.cmd -Destination "D:\Apps\TokenLilt" -Follow`。默认目录为 `%LOCALAPPDATA%\Programs\TokenLilt`。
-3. 安装器兼容 1.x 和 2.x 的托管标识，保留整个 `data` 目录。原生版使用 `preferences.json` 保存偏好，安装器本身不会转换 2.0 的浏览器存储。已有的 `WebView` 目录仅用于旧版回退。上一版程序保存在 `data\TokenLilt-previous.zip`。若存在额外文件或无法安全轮换，旧目录会保留，安装器会提示路径。
+3. 托管安装会保留整个 `data` 目录，包括供回退使用的旧版 WebView2 配置。上一个版本的程序保存在 `data\TokenLilt-previous.zip`。若存在额外文件或无法安全轮换，旧目录会保留，安装器会提示路径。
 
 回退时先退出两个程序。校验备份的同名 SHA-256 文件，将 ZIP 解压到单独的空目录，确认其中包含两个程序以及对应版本的资源文件。把原安装目录临时改名，把解压的程序目录放回原路径，再将旧目录里的 `data` 移入恢复的程序目录。启动原来的联动程序或悬浮窗。确认恢复后再清理临时目录。
 
@@ -45,8 +74,6 @@ Windows 上的 Codex 用量悬浮窗。显示 5 小时和每周剩余额度，�
 **跟随模式如何工作？** 当前用户的 TokenLilt Link 登录后等待 Codex 桌面窗口，最小化时保留悬浮窗，最后一个窗口关闭后停止悬浮窗。手动退出本次不会反复拉起。停用时运行 `.\TokenLiltLink.exe --stop` 并移除启动文件夹中的快捷方式。
 
 **如何跟随主题？** 读取 `config.toml` 的 `desktop.appearanceTheme` 和深浅主题里的 `surface`、`ink`、`accent`。无显式配置时跟随 Windows。再次打开面板会恢复上次的页签、筛选和滚动位置。
-
-![浅色主题](docs/light.png)
 
 ## 从源码构建
 

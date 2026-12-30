@@ -1,25 +1,54 @@
-# TokenLilt 2.1.2 · Local native build
+# TokenLilt 2.1.2
 
 [简体中文](README.md) · English
 
-This Windows desktop widget shows Codex quota, per-conversation usage, cache hits and estimated costs. The Simplified Chinese UI is written in Rust with Win32, DirectWrite, Direct2D and GDI+.
+[![Release](https://img.shields.io/github/v/release/buyinakili/TokenLilt?label=release)](https://github.com/buyinakili/TokenLilt/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/buyinakili/TokenLilt/total?label=downloads)](https://github.com/buyinakili/TokenLilt/releases)
+[![MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-blue)](LICENSE)
+
+A Windows desktop widget for Codex. Check your remaining five-hour and weekly quotas, then inspect token usage, cache hits and estimated costs by conversation. When no active quota is available, automatic mode shows today's local token count.
+
+[**Download for Windows x64**](https://github.com/buyinakili/TokenLilt/releases/latest/download/TokenLilt-windows-x64.zip) · [2.1.2 release notes](https://github.com/buyinakili/TokenLilt/releases/tag/v2.1.2) · [Install](#install)
+
+![Dual quota widget](docs/mini.png)
+
+| Call details on hover | Quotas and token breakdown |
+|:---:|:---:|
+| ![Call details and fixed-width tooltip](docs/calls.png) | ![Light theme usage overview](docs/light.png) |
+
+<details>
+<summary>More screenshots</summary>
+
+| Dark theme overview | Pricing and display settings |
+|:---:|:---:|
+| ![Dark theme usage overview](docs/stats.png) | ![Model prices, multiplier and exchange rate](docs/settings.png) |
+
+</details>
+
+The screenshots use sample data. The Simplified Chinese panel uses Rust, Win32, DirectWrite and Direct2D. It runs without WebView2. Call tooltips use a fixed width and up to eight lines, with space reserved for token counts and costs.
 
 ## Install
 
-Extract the supplied `TokenLilt-2.1.2-windows-x64.zip` in a writable directory on Windows 10/11 x64. This is a local build. GitHub v2.0.0 still uses WebView2. The native build runs without WebView2, Node.js, Rust, a separate .NET runtime or an API key.
+Send this to an agent that can install software on your PC.
+
+~~~text
+Install https://github.com/buyinakili/TokenLilt
+~~~
+
+For manual installation, download `TokenLilt-windows-x64.zip` and extract the entire archive into a writable directory on Windows 10/11 x64. The prebuilt package runs without Rust, Node.js, a separate .NET runtime or an API key.
 
 - Run `TokenLilt.exe` for portable use.
 - Run `install.cmd` to install for the current user with a desktop shortcut.
 - Use `.\install.cmd -Follow` from PowerShell to enable the startup helper, which waits for Codex Desktop and closes the widget after the final desktop window closes. Closing the widget manually keeps it closed until the next desktop session.
 - See [AGENTS.md](AGENTS.md) for unattended installation and verification.
 
-![Call details](docs/calls.png)
-
 ## Upgrading and recovery
+
+**Upgrading from 2.0** — Record any custom prices, multipliers and exchange rates before upgrading. The installer preserves your position and usage index. Re-enter preferences in the native panel as needed. WebView2 settings are retained for rollback and do not transfer automatically.
 
 Run `.\TokenLiltLink.exe --stop` in the installed directory, then exit from the system tray. Version 2 also supports `.\TokenLilt.exe --quit`. In the new package, repeat the install command using the same destination and startup options. Example command for an existing custom installation is `.\install.cmd -Destination "D:\Apps\TokenLilt" -Follow`. The default path is `%LOCALAPPDATA%\Programs\TokenLilt`.
 
-Managed 1.x and 2.x installations retain their `data` folder. Native preferences live in `data/preferences.json`. The installer preserves the old WebView profile for rollback. Conversion of old browser settings is a separate step. The installer rotates one rollback archive at `data\TokenLilt-previous.zip`. Extra files and modified archives are left intact, with a warning. For a portable upgrade, move the old `data` folder into the new extraction after both programs have stopped.
+Managed 1.x and 2.x installations retain their `data` folder. Native preferences live in `data/preferences.json`. The installer rotates one rollback archive at `data\TokenLilt-previous.zip`. Extra files and modified archives are left intact, with a warning. For a portable upgrade, move the old `data` folder into the new extraction after both programs have stopped.
 
 To roll back, stop both programs, verify the previous ZIP against its companion SHA-256, and extract it into an empty directory. Confirm both executables and the resources for that version are present. Move the current installation aside, put the extracted program folder at the original location, and restore the saved `data` folder there. Start the helper or widget as before. Uninstall by removing the matching shortcuts and program folder after saving any desired settings.
 

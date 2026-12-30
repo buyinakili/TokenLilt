@@ -40,7 +40,7 @@ try {
     }
     # Explicit allowlist. Never include even a single runtime profile, index or log.
     foreach ($file in 'AGENTS.md','install.ps1','install.cmd','LICENSE','THIRD-PARTY.txt','README.md','README.en.md',
-            'docs\mini.png','docs\stats.png','docs\light.png','docs\calls.png') {
+            'docs\mini.png','docs\stats.png','docs\light.png','docs\calls.png','docs\settings.png') {
         $output = Join-Path $package $file
         [IO.Directory]::CreateDirectory((Split-Path -Parent $output)) | Out-Null
         Copy-Item -LiteralPath (Join-Path $src $file) -Destination $output
