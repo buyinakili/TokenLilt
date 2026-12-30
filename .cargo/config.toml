@@ -1,0 +1,5 @@
+# For the optional LLVM-MinGW build, use LLD consistently with LLVM import libraries.
+# The default Windows MSVC build is unaffected.
+[target.x86_64-pc-windows-gnu]
+linker = "clang.exe"
+rustflags = ["-C", "link-self-contained=yes", "-C", "link-arg=-fuse-ld=lld"]

@@ -15,7 +15,9 @@ function priceFor(name) {
  return price?.map(value => value * multiplier);
 }
 function recalculate() {
- rows = rows.map(x => unpack([x.t,x.s,x.u,x.step,x.m,x.i,x.c,x.o,x.r,x.tt,x.ms,x.ft,x.effort,x.w,x.approx,x.cacheKnown]));
+ const reprice=x=>unpack([x.t,x.s,x.u,x.step,x.m,x.i,x.c,x.o,x.r,x.tt,x.ms,x.ft,x.effort,x.w,x.approx,x.cacheKnown]);
+ rows = rows.map(reprice);
+ if(pending)pending.items=pending.items.map(reprice);
  monthlyCache = null;
  quota();
 }
@@ -140,9 +142,9 @@ function quota() {
  if (!error && (display==='tokens'||(display==='auto'&&!limits.length)) && (!loading||rows.length)) {
   const midnight = new Date().setHours(0,0,0,0);
   let total = 0;
-  for (const row of pending?.rows || rows) {
-   if ((pending ? row[0] : row.t) < midnight) break;
-   total += pending ? row[5]+row[7] : row.total;
+  for (const row of pending?.items || rows) {
+   if (row.t < midnight) break;
+   total += row.total;
   }
   send('usage:'+K(total));
   send('title:TokenLilt · 今日 '+F(total)+' Token');
@@ -332,12 +334,36 @@ function updateQuota(snapshot){
  if(time)time.textContent=age?stamp(age):'等待用量记录';
  if(open&&tab===1)refreshLimits();
 }
+let receivedVersion=0;
+function receive(p){
+ if (p.error) {pending=null;receivedVersion=0;apply(p);return}
+ const before=pending?.items||rows;
+ const delta=p.base!=null;
+ if(delta&&(receivedVersion!==p.base||p.start<0||p.remove<0||p.start+p.remove>before.length)){
+  send('refresh');
+  return;
+ }
+ const changed=p.rows.map(unpack);
+ const items=delta?before.slice(0,p.start).concat(changed,before.slice(p.start+p.remove)):changed;
+ receivedVersion=p.version||0;
+ const next={items,sessions:p.sessions,quota:p.quota,loading:p.loading,failed:p.failed};
+ if(!error&&open&&!loading&&(document.activeElement.matches('input,select')||!hint.hidden||expanded||page>0)){
+  // Freeze only the visible table while reading or editing. Patches build on the
+  // newest pending data, including any new calls that arrived on the same page.
+  pending=next;
+  updateQuota(next.quota);
+ } else {
+  pending=null;
+  apply(next);
+ }
+ if(!p.loading && p.version)send('applied:'+p.version);
+}
 function apply(p){
  if(p.error){error=true;quota();render();return}
  const key=resumeView?.sessionKey || sessions[session]?.[4];
  const needsRender=loading||error||!open;
  monthlyCache = null;
- error=false;loading=p.loading;failed=p.failed;sessions=p.sessions;rows=p.rows.map(unpack);updateQuota(p.quota);
+ error=false;loading=p.loading;failed=p.failed;sessions=p.sessions;rows=p.items||p.rows.map(unpack);updateQuota(p.quota);
  if(!loading && resumeView)restorePanelState(resumeView);
  const sid=key?sessions.findIndex(s=>s[4]===key):-1;
  session=sid<0?'':String(sid);
@@ -393,12 +419,7 @@ window.chrome.webview.addEventListener('message',e=>{
   }
   if(p==='error'){pending=null;error=true;quota();render();return}
   setPanelOpen(p==='open');
- }else if(!p.error&&!error&&open&&!loading&&(document.activeElement.matches('input,select')||!hint.hidden||expanded||page>0)){
-  // Freeze the table while reading or editing, never the live widget.
-  pending=p;
-  updateQuota(p.quota);
- }
- else{pending=null;apply(p)}
+ }else receive(p)
 });
 function refresh(){processPending();send('refresh');$('#note').textContent='刷新中…';setTimeout(()=>{quota();render()},800)}
 document.onclick=e=>{

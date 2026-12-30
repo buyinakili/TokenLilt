@@ -1,102 +1,52 @@
-# TokenLilt
+# TokenLilt 2.0.0
 
 [简体中文](README.md) · English
 
-[![Release](https://img.shields.io/github/v/release/buyinakili/TokenLilt?label=release)](https://github.com/buyinakili/TokenLilt/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/buyinakili/TokenLilt/total?label=downloads)](https://github.com/buyinakili/TokenLilt/releases)
-[![MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-blue)](LICENSE)
+This Windows desktop widget shows Codex quota, per-conversation usage, cache hits and estimated costs. The Rust desktop app, background helper and indexer share the existing WebView2 interface. The interface is in Simplified Chinese.
 
-**A floating Codex usage monitor for Windows.** See your remaining five-hour and weekly quotas at a glance. Click to explore token usage, cache hits and estimated costs by conversation. TokenLilt reads local Codex Desktop and CLI logs without an API key. The interface is in Simplified Chinese.
+## Local installation
 
-## Install
+Extract the entire Windows x64 archive into a writable folder. Windows 10/11 and the Microsoft Edge WebView2 runtime are required. Prebuilt packages run without Node.js, Rust, a separate .NET desktop runtime or an API key.
 
-**Send this to an agent with access to your PC**
+- Run `TokenLilt.exe` for portable use.
+- Run `install.cmd` to install for the current user with a desktop shortcut.
+- Use `.\install.cmd -Follow` from PowerShell to enable the startup helper, which waits for Codex Desktop and closes the widget after the final desktop window closes. Closing the widget manually keeps it closed until the next desktop session.
+- See [AGENTS.md](AGENTS.md) for unattended installation and verification.
 
-~~~text
-Install https://github.com/buyinakili/TokenLilt
-~~~
+![Call details](docs/calls.png)
 
-**Manually** — [Download the Windows x64 ZIP](https://github.com/buyinakili/TokenLilt/releases/latest/download/TokenLilt-windows-x64.zip), extract the entire archive to a writable folder, then choose one option.
+## Upgrading and recovery
 
-| How you want to run TokenLilt | Double-click |
-| --- | --- |
-| Run directly from the extracted folder | `TokenLilt.exe` |
-| Install for your Windows user and create a desktop shortcut | `install.cmd` |
+Run `.\TokenLiltLink.exe --stop` in the installed directory, then exit from the system tray. Version 2 also supports `.\TokenLilt.exe --quit`. In the new package, repeat the install command using the same destination and startup options. Example command for an existing custom installation is `.\install.cmd -Destination "D:\Apps\TokenLilt" -Follow`. The default path is `%LOCALAPPDATA%\Programs\TokenLilt`.
 
-Both options use prebuilt programs. Startup at sign-in is opt-in. Requires Windows 10/11 x64, .NET Framework 4.8, [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) and Node.js 24+. TokenLilt looks for the Codex Desktop runtime first, then `node.exe` on PATH. If you only use the CLI or the runtime is missing, [install Node.js](https://nodejs.org/).
+Managed 1.x and 2.x installations retain their `data` folder. The installer rotates one rollback archive at `data\TokenLilt-previous.zip`. Extra files and modified archives are left intact, with a warning. For a portable upgrade, move the old `data` folder into the new extraction after both programs have stopped.
 
-[Release notes](https://github.com/buyinakili/TokenLilt/releases/latest) · [Agent instructions (AGENTS.md)](AGENTS.md)
+To roll back, stop both programs, verify the previous ZIP against its companion SHA-256, and extract it into an empty directory. Confirm both executables and the UI are present. Move the current installation aside, put the extracted program folder at the original location, and restore the saved `data` folder there. Start the helper or widget as before. Uninstall by removing the matching shortcuts and program folder after saving any desired settings.
 
-![Call details with conversation title, time since the last call, cache hits and cost](docs/calls.png)
+## Local index and privacy
 
-## FAQ
+The app checks `sessions` and `archived_sessions` under `CODEX_HOME` (default `%USERPROFILE%\.codex`) about every three seconds. It handles JSONL and Zstandard, deduplicates response IDs and uses legacy token counts when exact records are missing.
 
-<details>
-<summary>How do I start and stop the widget with Codex Desktop?</summary>
+A separate SQLite index for each home lives under `data\usage-v2-*.sqlite`. After initial indexing, unchanged files reuse their cached records. Growing logs resume at the last complete row after a boundary check. Replacements, truncations and modified compressed files are rebuilt individually. Missing files are removed from the index. If the cache cannot be written, the monitor can run in memory. To force a full rebuild, stop the app and move the relevant index aside.
 
-Run `.\install.cmd -Follow` in PowerShell from the extracted folder. This installs TokenLilt and adds TokenLilt Link to the current user's Startup folder. The helper waits for the packaged Codex desktop window at sign-in.
+The index includes usage, model names, timestamps, project basenames, session suffixes, hashed identifiers, quotas and file positions. Titles come from `session_index.jsonl`. Prompts, tool output and credentials are excluded from the index. The local index is unencrypted. Keep the entire `data` folder private. The app reads timing estimates from the available Codex log database in read-only mode. Some historical timings may disappear after log rotation.
 
-Minimizing Codex keeps the widget visible. Closing the last window stops the widget and its reader after about two seconds. If you quit manually, the widget stays closed until the next desktop session. The CLI alone does not trigger this mode.
+## Quotas and costs
 
-Run `TokenLiltLink.exe` directly to enable this behavior just for the current sign-in session. To opt out, run `.\TokenLiltLink.exe --stop` in the app folder and remove the TokenLilt Link shortcut from `shell:startup`.
+The app relies on local snapshots. If weekly cycles overlap on the same plan within 15 minutes, it prefers the later reset and takes the five-hour allowance from the same snapshot. Logs lack account IDs, so switching back to an earlier cycle can cause temporarily stale limits. Hover to check reset times. Automatic mode falls back to today's local tokens when no active quota is available.
 
-</details>
+Costs use per-million-token USD rates and the selected multiplier. Cached tokens are already included in input, and reasoning tokens in output. Calls without suitable rates are excluded from estimated cost. Check your provider's invoice for actual charges.
 
-<details>
-<summary>Why is the quota stale or the usage count zero?</summary>
+## Building and testing
 
-Quotas come from local Codex logs. The widget keeps refreshing while you browse pages, expand details or edit settings. Reopening the panel restores your last view, filters and scroll position.
-
-When multiple weekly cycles on the same plan appear within 15 minutes, TokenLilt prefers the later reset and takes the five-hour allowance from the same snapshot. The logs lack an account identifier, so switching back to an earlier cycle can temporarily show the previous account's limits. Hover for reset times and check the snapshot time in Preferences. A reset requires a new valid record. Local usage totals exclude calls missing from this device's logs.
-
-The first scan may take a moment. Zero records is normal on a new profile. Check `CODEX_HOME` and run `.\install.cmd -CheckOnly` in the extracted folder. Rerun the installer to refresh the Node path after a Codex update.
-
-</details>
-
-<details>
-<summary>Can I predict cache hits? How are costs calculated?</summary>
-
-Select a conversation under Call details → All sessions (全部会话) to see its last recorded call, model and cache hit rate. This summary is independent of the date and model filters. With no conversation selected, it uses the latest call across sessions. Past hits cannot predict the next request. TokenLilt sends no probe requests.
-
-Cache hit rate is cached input divided by total input. Total tokens are input plus output. Input includes cache reads and output includes reasoning. TokenLilt estimates step latency and generation speed from matching local timing events. Missing timing information appears as a dash.
-
-Set USD prices per million fresh input, cached input and output tokens. Saving recalculates historical estimates. Select 还原 to restore defaults. The multiplier applies globally and providers using the same model ID share a price. Built-in rates apply a long-context adjustment above 272,000 input tokens. Calls with unknown rates or separate cache writes are excluded, as are extra tool and acceleration fees.
-
-Reference prices in `ui/app.js` are dated 2026-12-15. Your provider's bill may differ. [OpenAI API pricing](https://developers.openai.com/api/docs/pricing) · [Agent Monitor HUD](https://github.com/LH-03/agent-monitor-hud)
-
-</details>
-
-<details>
-<summary>Which files does it read? How do themes work?</summary>
-
-TokenLilt reads files under `CODEX_HOME` (default `%USERPROFILE%\.codex`). It checks JSONL and JSONL.ZST files in `sessions` and `archived_sessions` about every three seconds. It deduplicates response IDs and falls back to token-count events for older logs. Conversation names come from `session_index.jsonl` and timing data from optional `logs_*.sqlite` files. Screenshots can show conversation names, project folders and session suffixes. Monitoring runs locally without a login or debugging port.
-
-The widget follows Codex's dark, light or system mode using `desktop.appearanceTheme` and the selected theme's six-digit surface, ink and accent colors in `config.toml`. Missing colors use approximate defaults. If no mode is configured, it follows Windows.
-
-![Custom light theme](docs/light.png)
-
-</details>
-
-<details>
-<summary>How do I update, preserve settings or uninstall?</summary>
-
-Run `.\TokenLiltLink.exe --stop` in the original folder, then exit the widget from its tray menu. Extract the new ZIP to a fresh folder.
-
-- **Portable** — Copy the original `data` folder into the new extraction before starting.
-- **Installed** — Rerun the installer with the same destination and options. The default location is `%LOCALAPPDATA%\Programs\TokenLilt`. It updates folders marked `.tokenlilt-managed`, preserves `data` and stores the previous build in `data\TokenLilt-previous.zip`. If it finds extra files or cannot rotate the backup, it keeps the old folder and prints its location.
-- **Uninstall** — Remove the desktop and Startup shortcuts, back up `data` if needed and delete the app folder. Codex keeps its session files separately.
-
-</details>
-
-## Build from source
-
-Run `.\install.cmd` from the source checkout. The installer uses Windows PowerShell 5.1 and the .NET Framework C# compiler to build both programs. To choose a directory, skip shortcuts and launch, and run synthetic tests, use these commands.
+Use stable x64 Rust with MSVC Build Tools or LLVM-MinGW with Clang, LLD and windres. See `.cargo/config.toml` for GNU linker settings.
 
 ~~~powershell
-.\install.cmd -Destination "D:\Apps\TokenLilt" -NoShortcut -NoLaunch
+cargo test --locked --all-targets
 node test.cjs
+.\tools\build.ps1
 ~~~
 
-`Capsule.cs` hosts the window and tray icon, `TokenLiltLink.cs` follows Codex Desktop, `monitor.cjs` reads local logs and `ui/` contains the interface. Point `CODEX_HOME` at synthetic data before using `TokenLilt.exe --preview <absolute-directory>` for public screenshots.
+The ZIP is written to `dist`. Node.js is used only for development tests and sample generation. Run `cargo run --release --example benchmark -- <scratch-directory>` twice to inspect cold and warm index behavior. Create synthetic data with `node tools/fixture.cjs <new-directory> --dark`, set `CODEX_HOME` to that directory, then run `TokenLilt.exe --preview <output-directory>` to exercise the UI.
 
-TokenLilt is an independent community project. Original work is licensed under [MITNC-1.0 (MIT + NO CLAUDE)](LICENSE). The license permits commercial use but excludes Anthropic and the other parties defined in Section 2. The Microsoft.Web.WebView2 1.0.3650.58 x64 loader and .NET components retain their [license](vendor/LICENSE.txt) and [notices](vendor/NOTICE.txt).
+Original code uses [MITNC-1.0](LICENSE). See [third-party notices](THIRD-PARTY.txt), [WebView2 license](vendor/LICENSE.txt) and [notices](vendor/NOTICE.txt).

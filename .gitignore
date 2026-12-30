@@ -8,3 +8,7 @@ runtime.txt
 *.zip
 .env
 .tokenlilt-managed
+target/
+dist/
+preview-state/
+*.sha256

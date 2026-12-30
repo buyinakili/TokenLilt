@@ -10,17 +10,12 @@ $ErrorActionPreference = 'Stop'
 if (-not [Environment]::Is64BitOperatingSystem -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
     throw 'Run with x64 PowerShell on Windows x64.'
 }
-$sourceBuild = Test-Path -LiteralPath "$PSScriptRoot\Capsule.cs" -PathType Leaf
-$libraries = 'Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll'
-$files = @('monitor.cjs','tokenlilt.ico','ui\index.html','ui\app.js','ui\style.css','LICENSE','vendor\LICENSE.txt','vendor\NOTICE.txt')
-if ($sourceBuild) {
-    $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-    if (!(Test-Path -LiteralPath $compiler)) { throw 'Install .NET Framework 4.8 first.' }
-    $files += $libraries | ForEach-Object { "vendor\$_" }
-} else {
-    $files += $libraries
-    $files += 'TokenLilt.exe','TokenLiltLink.exe'
+# The portable archive contains native Windows binaries. Source checkouts use tools/build.ps1.
+if (Test-Path -LiteralPath "$PSScriptRoot\Cargo.toml") {
+    throw 'Build from source with tools\build.ps1, then run the installer from the extracted ZIP.'
 }
+$files = @('TokenLilt.exe','TokenLiltLink.exe','WebView2Loader.dll','LICENSE','THIRD-PARTY.txt',
+    'ui\index.html','ui\app.js','ui\style.css','vendor\LICENSE.txt','vendor\NOTICE.txt')
 foreach ($name in $files) {
     if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $name) -PathType Leaf)) {
         throw "Missing $name. Extract the complete TokenLilt archive and retry."
@@ -30,43 +25,44 @@ $clients = @('HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\*','HKCU:\
 if (!(Get-ItemProperty $clients -ErrorAction SilentlyContinue | Where-Object { $_.name -match 'WebView2' -and $_.pv -and $_.pv -ne '0.0.0.0' })) {
     throw 'Install Microsoft Edge WebView2 Evergreen Runtime: https://developer.microsoft.com/microsoft-edge/webview2/'
 }
-$candidates = @()
-if (Get-Command Get-AppxPackage -ErrorAction SilentlyContinue) {
-    $candidates += @(Get-AppxPackage 'OpenAI.CodexPrimaryRuntime*' | Sort-Object Version -Descending |
-        ForEach-Object { Join-Path $_.InstallLocation 'dependencies\node\bin\node.exe' })
-}
-$candidates += @(Get-Command node.exe -All -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
-$node = $null
-foreach ($candidate in $candidates) {
-    if (!(Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
-    & $candidate --no-warnings -e "require('node:sqlite');process.exit(parseInt(process.versions.node)>=24 && require('node:zlib').createZstdDecompress ? 0 : 1)"
-    if ($LASTEXITCODE -eq 0) {
-        $node = $candidate
-        break
-    }
-}
-if (!$node) { throw 'Install Node.js 24+ x64 or open Codex Desktop once, then retry. https://nodejs.org/' }
-Write-Host "Node: $node"
-foreach ($script in 'monitor.cjs','ui\app.js') {
-    & $node --check (Join-Path $PSScriptRoot $script)
-    if ($LASTEXITCODE) { throw "Invalid script: $script" }
+foreach ($exe in 'TokenLilt.exe','TokenLiltLink.exe') {
+    $version = (Get-Item -LiteralPath (Join-Path $PSScriptRoot $exe)).VersionInfo.ProductVersion
+    if ($version -ne '2.0.0') { throw "Unexpected version of $exe. Extract the entire TokenLilt 2.0.0 ZIP." }
 }
 if ($CheckOnly) { Write-Host 'Prerequisites OK'; return }
 $dest = [IO.Path]::GetFullPath($Destination).TrimEnd('\')
 $parent = Split-Path -Parent $dest
-if (!$parent -or $dest -eq $PSScriptRoot) { throw 'Choose a separate application directory.' }
+if (!$parent -or $dest -eq $PSScriptRoot -or
+    $PSScriptRoot.StartsWith($dest+'\',[StringComparison]::OrdinalIgnoreCase)) {
+    throw 'Choose a separate application directory.'
+}
 [IO.Directory]::CreateDirectory($parent) | Out-Null
 $stage = Join-Path $parent ('TokenLiltBuild-' + [guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($stage) | Out-Null
 $marker = '.tokenlilt-managed'
 $previous = "$stage.previous"
+function Move-TokenLiltDirectory([string]$FromPath, [string]$ToPath) {
+    # Windows may hold a short-lived lock after the process or WebView closes.
+    # Retry a rename only while the source still exists and no target was created.
+    for ($attempt = 0; $attempt -le 20; $attempt++) {
+        try {
+            [IO.Directory]::Move($FromPath,$ToPath)
+            return
+        } catch {
+            if ($attempt -ge 20 -or !(Test-Path -LiteralPath $FromPath -PathType Container) -or
+                (Test-Path -LiteralPath $ToPath)) { throw }
+            Start-Sleep -Milliseconds 250
+        }
+    }
+}
 function Save-TokenLiltBackup($old, $installed) {
     # Rotate only our own rollback archive. Leave any unrecognized files untouched.
     $data = Join-Path $installed 'data'
     $archive = Join-Path $data 'TokenLilt-previous.zip'
     $digest = "$archive.sha256"
     $allowed = @($marker,'runtime.txt','TokenLilt.exe','TokenLiltLink.exe','monitor.cjs',
-        'tokenlilt.ico','LICENSE','LICENSE.txt','NOTICE.txt') + $libraries
+        'tokenlilt.ico','LICENSE','LICENSE.txt','NOTICE.txt','THIRD-PARTY.txt','WebView2Loader.dll',
+        'Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll')
     $entries = @(Get-ChildItem -LiteralPath $old -Force)
     foreach ($entry in $entries) {
         if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked file in previous installation.' }
@@ -109,35 +105,28 @@ try {
         $target = if ($name.StartsWith('ui\')) { "$stage\ui" } else { $stage }
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $target
     }
-    if ($sourceBuild) {
-        Push-Location -LiteralPath $stage
-        try {
-            $common = '/nologo','/target:winexe','/platform:x64','/codepage:65001','/optimize+','/win32icon:tokenlilt.ico'
-            & $compiler @common /out:TokenLilt.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:Microsoft.Web.WebView2.Core.dll /r:Microsoft.Web.WebView2.WinForms.dll (Join-Path $PSScriptRoot 'Capsule.cs')
-            if ($LASTEXITCODE) { throw 'Capsule build failed' }
-            & $compiler @common /out:TokenLiltLink.exe (Join-Path $PSScriptRoot 'TokenLiltLink.cs')
-            if ($LASTEXITCODE) { throw 'TokenLiltLink build failed' }
-        } finally { Pop-Location }
-    }
-    [IO.File]::WriteAllText((Join-Path $stage 'runtime.txt'), $node)
-    [IO.File]::WriteAllText((Join-Path $stage $marker), 'TokenLilt-v1')
+    [IO.File]::WriteAllText((Join-Path $stage $marker), 'TokenLilt-v2')
     if (Test-Path -LiteralPath $dest) {
         if ((Get-Item -LiteralPath $dest).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Choose a regular directory.' }
-        if (!(Test-Path -LiteralPath "$dest\$marker") -or (Get-Content -LiteralPath "$dest\$marker" -Raw) -ne 'TokenLilt-v1') {
+        if (!(Test-Path -LiteralPath "$dest\$marker") -or (Get-Content -LiteralPath "$dest\$marker" -Raw) -notin @('TokenLilt-v1','TokenLilt-v2')) {
             throw 'Unmanaged directory. Choose a new -Destination.'
         }
         if (Get-Process TokenLilt,TokenLiltLink -ErrorAction SilentlyContinue | Where-Object { (Split-Path $_.Path) -eq $dest }) {
             throw 'Close TokenLilt and run TokenLiltLink.exe --stop before upgrading.'
         }
-        [IO.Directory]::Move($dest,$previous)
+        if ((Test-Path -LiteralPath "$dest\data") -and
+            ((Get-Item -LiteralPath "$dest\data" -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Choose a regular data folder.'
+        }
+        Move-TokenLiltDirectory $dest $previous
     }
     try {
-        if (Test-Path -LiteralPath "$previous\data") { [IO.Directory]::Move("$previous\data","$stage\data") }
-        [IO.Directory]::Move($stage,$dest)
+        if (Test-Path -LiteralPath "$previous\data") { Move-TokenLiltDirectory "$previous\data" "$stage\data" }
+        Move-TokenLiltDirectory $stage $dest
     } catch {
         if (Test-Path -LiteralPath $previous) {
-            if (Test-Path -LiteralPath "$stage\data") { [IO.Directory]::Move("$stage\data","$previous\data") }
-            [IO.Directory]::Move($previous,$dest)
+            if (Test-Path -LiteralPath "$stage\data") { Move-TokenLiltDirectory "$stage\data" "$previous\data" }
+            Move-TokenLiltDirectory $previous $dest
         }
         throw
     }
@@ -168,4 +157,3 @@ if (!$NoLaunch) {
     else { Start-Process "$dest\TokenLilt.exe" }
 }
 Write-Host "Installed: $dest"
-

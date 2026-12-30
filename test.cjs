@@ -1,73 +1,8 @@
-// Run with Node 24+. All fixtures are synthetic.
+// Frontend tests use Node during development only.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const os = require('node:os');
-const vm = require('node:vm');
-const { execFileSync } = require('node:child_process');
-const { zstdCompressSync } = require('node:zlib');
-const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tokenlilt-fixture-'));
-try {
-  const sessions = path.join(home, 'sessions');
-  fs.mkdirSync(sessions);
-  const timestamp = new Date().toISOString();
-  const usage = { input_tokens: 100, cached_input_tokens: 25, output_tokens: 10 };
-  const exact = { timestamp, type: 'token_usage_record', payload: { response_id: 'same', model: 'demo', usage } };
-  const legacy = { timestamp, type: 'event_msg', payload: { type: 'token_count',
-    info: { last_token_usage: usage, total_token_usage: { total_tokens: 110 } } } };
-  fs.writeFileSync(path.join(sessions, 'one.jsonl'), [legacy, exact, exact].map(x=>JSON.stringify(x)).join('\n'));
-  fs.writeFileSync(path.join(sessions, 'two.jsonl.zst'), zstdCompressSync(Buffer.from(JSON.stringify(legacy))));
-  const result = execFileSync(process.execPath, [path.join(__dirname,'monitor.cjs'),'--test','--summary'],
-    { env: { ...process.env, CODEX_HOME: home }, encoding: 'utf8' });
-  assert.deepEqual(JSON.parse(result), {records:2, files:2, failed:0});
-  const now = Math.floor(Date.parse(timestamp)/1000);
-  const short = {window_minutes:300, used_percent:28, resets_at:now+7200};
-  const week = {window_minutes:10080, used_percent:56, resets_at:now+400000};
-  function quotaLine(primary,secondary,offset=0,plan_type='plus') {
-    const rate_limits = {limit_id:'codex', plan_type, primary, secondary};
-    return JSON.stringify({timestamp:new Date(Date.parse(timestamp)+offset*1000).toISOString(),
-      type:'event_msg',payload:{type:'token_count',rate_limits}});
-  }
-  function snapshot(primary, secondary) {
-    fs.writeFileSync(path.join(sessions,'limits.jsonl'),quotaLine(primary,secondary));
-    return readQuota();
-  }
-  function readQuota() {
-    const output = execFileSync(process.execPath,[path.join(__dirname,'monitor.cjs'),'--test'],
-      {env:{...process.env,CODEX_HOME:home},encoding:'utf8'});
-    return JSON.parse(output).quota;
-  }
-  assert.deepEqual(snapshot(short).short,[72,short.resets_at*1000]);
-  assert.deepEqual(snapshot(week,short).week,[44,week.resets_at*1000]);
-  const current={...week,used_percent:2,resets_at:now+500000};
-  const older={...week,used_percent:71};
-  const other=path.join(sessions,'other.jsonl');
-  const report=(...lines)=>fs.writeFileSync(other,lines.join('\n'));
-  const late=quotaLine(older,short,30);
-  report(late);
-  const chosen=snapshot(current);
-  assert.equal(chosen.week[0],98);
-  assert.equal(chosen.short,undefined);
-  assert.equal(chosen.time,Date.parse(timestamp));
-  report(quotaLine(current,short,5),late);
-  assert.equal(snapshot(older).week[0],98);
-  report(quotaLine({...current,used_percent:80,resets_at:current.resets_at-1},short,40));
-  assert.equal(snapshot(current).week[0],20);
-  report(quotaLine(older,short,901));
-  assert.equal(snapshot(current).week[0],29);
-  report(quotaLine(older,short,10,'pro'));
-  assert.equal(snapshot(current).week[0],29);
-  report(quotaLine({...week,resets_at:now+800000},null,5));
-  assert.equal(snapshot(older).week[0],29);
-  fs.unlinkSync(other);
-  const api = {...exact, timestamp:new Date(Date.parse(timestamp)+1000).toISOString(),
-    payload:{...exact.payload,response_id:'api'}};
-  fs.writeFileSync(path.join(sessions,'api.jsonl'), JSON.stringify(api));
-  assert.equal(snapshot(short,week),null);
-} finally {
-  fs.rmSync(home, { recursive:true, force:true });
-}
-
+const vm=require('node:vm');
 const messages = [];
 const sandbox = {
   localStorage: {}, document: { querySelector: () => ({}), addEventListener: () => {} }, setInterval: () => {},
@@ -100,7 +35,7 @@ assert.match(evaluate('ranking()'), /data-tip="修改 &lt;标题&gt;\nhttps-demo
 assert.match(evaluate('ranking()'), /class="name">修改 &lt;标题&gt;<\/span>/);
 evaluate("sessions[0][3]='';");
 assert.match(evaluate('ranking()'), /class="name">未命名对话<\/span>/);
-console.log('PASS: JSONL, Zstd, deduplication, pricing, quota expiration, API fallback, session titles');
+console.log('PASS: pricing, quota expiration, API fallback, session titles');
 
 // Reopen in place, then simulate a cold start with the two sessions in reverse order.
 const panelCode=fs.readFileSync(path.join(__dirname,'ui','app.js'),'utf8');
@@ -154,5 +89,25 @@ push(null);
 assert.equal(messages.at(-2),'usage:2.9k');
 live('setPanelOpen(false)');
 assert.equal(live('q'),null);
-console.log('PASS: quota overlap, reset jitter, API fallback and live refresh during panel interaction');
+console.log('PASS: API fallback and live refresh during panel interaction');
 
+const feed={}, delta=panel(feed);
+const packet=(data)=>feed.message({data:{sessions:sessionList,loading:false,failed:0,...data}});
+packet({version:1,rows:records});
+delta("setPanelOpen(true);tab=2;page=1;render();main.scrollTop=41");
+const newer=(n)=>[Date.now()+n,0,26+n,26+n,'demo',100,25,10,0,0,0,0,'',0,0,true];
+packet({base:1,version:2,rows:[newer(1)],start:0,remove:0});
+packet({base:2,version:3,rows:[newer(2)],start:0,remove:0});
+assert.equal(delta('[rows.length,pending.items.length,main.scrollTop,page].join()'),'26,28,41,1');
+packet({base:2,version:4,rows:[],start:0,remove:1});
+assert.equal(messages.at(-1),'refresh');
+assert.equal(delta('pending.items.length'),28);
+delta('setPanelOpen(false)');
+assert.equal(delta('rows.length'),28);
+assert.equal(delta('rows[0].step'),28);
+packet({base:3,version:4,rows:[],start:1,remove:2});
+assert.equal(delta('rows.length'),26);
+packet({version:5,rows:[]});
+assert.equal(delta('rows.length'),0);
+assert.doesNotMatch(fs.readFileSync(path.join(__dirname,'ui','index.html'),'utf8'),/<i>|<img|rel="icon"/);
+console.log('PASS: consecutive deltas, frozen page, resync, deletion, no logo');
