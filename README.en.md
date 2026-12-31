@@ -2,11 +2,14 @@
 
 [简体中文](README.md) · English
 
+[![Built with Rust](https://img.shields.io/badge/built_with-Rust-CE412B?logo=rust&logoColor=white)](https://github.com/buyinakili/TokenLilt/blob/main/Cargo.toml)
 [![Release](https://img.shields.io/github/v/release/buyinakili/TokenLilt?label=release)](https://github.com/buyinakili/TokenLilt/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/buyinakili/TokenLilt/total?label=downloads)](https://github.com/buyinakili/TokenLilt/releases)
 [![MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-blue)](LICENSE)
 
-A Windows desktop widget for Codex. Check your remaining five-hour and weekly quotas, then inspect token usage, cache hits and estimated costs by conversation. When no active quota is available, automatic mode shows today's local token count.
+TokenLilt is a native Windows widget for OpenAI Codex, written in **Rust**. It indexes logs and renders the interface locally without WebView2.
+
+Check your remaining five-hour and weekly quotas, then inspect token usage, cache hits and estimated costs by conversation. When no active quota is available, automatic mode shows today's local token count.
 
 [**Download for Windows x64**](https://github.com/buyinakili/TokenLilt/releases/latest/download/TokenLilt-windows-x64.zip) · [2.1.2 release notes](https://github.com/buyinakili/TokenLilt/releases/tag/v2.1.2) · [Install](#install)
 
@@ -25,7 +28,7 @@ A Windows desktop widget for Codex. Check your remaining five-hour and weekly qu
 
 </details>
 
-The screenshots use sample data. The Simplified Chinese panel uses Rust, Win32, DirectWrite and Direct2D. It runs without WebView2. Call tooltips use a fixed width and up to eight lines, with space reserved for token counts and costs.
+The screenshots show the Simplified Chinese interface with sample data. Call tooltips use a fixed width and up to eight lines, with space reserved for token counts and costs.
 
 ## Install
 
@@ -67,6 +70,8 @@ The app relies on local snapshots. If weekly cycles overlap on the same plan wit
 Costs use per-million-token USD rates and the selected multiplier. Cached tokens are already included in input, and reasoning tokens in output. Calls without suitable rates are excluded from estimated cost. Check your provider's invoice for actual charges.
 
 ## Building and testing
+
+The widget, startup helper and log indexer are written in Rust. The interface uses Win32, DirectWrite and Direct2D. SQLite stores the incremental index.
 
 Use stable x64 Rust with MSVC Build Tools or LLVM-MinGW with Clang, LLD and windres. See `.cargo/config.toml` for GNU linker settings.
 

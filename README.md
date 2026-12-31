@@ -2,11 +2,14 @@
 
 简体中文 · [English](README.en.md)
 
+[![Built with Rust](https://img.shields.io/badge/built_with-Rust-CE412B?logo=rust&logoColor=white)](https://github.com/buyinakili/TokenLilt/blob/main/Cargo.toml)
 [![Release](https://img.shields.io/github/v/release/buyinakili/TokenLilt?label=release)](https://github.com/buyinakili/TokenLilt/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/buyinakili/TokenLilt/total?label=downloads)](https://github.com/buyinakili/TokenLilt/releases)
 [![MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-blue)](LICENSE)
 
-Windows 上的 Codex 用量悬浮窗。查看 5 小时和每周剩余额度，按对话追踪 Token、缓存命中率和估算费用。没有可用额度记录时，自动模式显示本机今日 Token。
+TokenLilt 是一款用 **Rust** 编写的 Codex 用量悬浮窗。它原生运行于 Windows，从日志索引到界面绘制都在本机完成，无需 WebView2。
+
+一眼查看 5 小时和每周剩余额度，按对话追踪 Token 消耗、缓存命中率和估算费用。没有可用额度记录时，自动模式显示本机今日 Token。
 
 [**下载 Windows x64 版**](https://github.com/buyinakili/TokenLilt/releases/latest/download/TokenLilt-windows-x64.zip) · [2.1.2 更新说明](https://github.com/buyinakili/TokenLilt/releases/tag/v2.1.2) · [安装与升级](#安装)
 
@@ -25,7 +28,7 @@ Windows 上的 Codex 用量悬浮窗。查看 5 小时和每周剩余额度，�
 
 </details>
 
-截图使用模拟数据。2.1.2 使用 Rust、Win32、DirectWrite 和 Direct2D 绘制原生面板，不再依赖 WebView2。悬停卡片宽度固定，最多显示 8 行，为用量和费用保留空间。
+截图使用模拟数据。悬停卡片宽度固定，最多显示 8 行，为用量和费用保留空间。
 
 ## 安装
 
@@ -76,6 +79,8 @@ Windows 上的 Codex 用量悬浮窗。查看 5 小时和每周剩余额度，�
 **如何跟随主题？** 读取 `config.toml` 的 `desktop.appearanceTheme` 和深浅主题里的 `surface`、`ink`、`accent`。无显式配置时跟随 Windows。再次打开面板会恢复上次的页签、筛选和滚动位置。
 
 ## 从源码构建
+
+悬浮窗、启动联动和日志索引均由 Rust 实现。界面使用 Win32、DirectWrite 和 Direct2D，增量索引保存在 SQLite 中。
 
 使用 Windows x64 Rust 稳定版，搭配 MSVC Build Tools 或带 Clang、LLD、windres 的 LLVM-MinGW。GNU 工具链的链接配置见 `.cargo/config.toml`。在源码目录运行以下命令。
 
